@@ -138,6 +138,8 @@ function upload(inputId, type) {
 // Web update (/update)
 // ------------------------------------------------------------
 static bool webUploadDenied = false;
+static bool webUploadStarted = false;   // an update was actually begun for this request
+static bool webUpdateDone = false;      // Update.end() succeeded
 static String webUpdateError;
 
 static void setupWebUpdate() {
@@ -149,13 +151,24 @@ static void setupWebUpdate() {
     server.on("/update", HTTP_POST,
         // Called when the upload is complete
         [](AsyncWebServerRequest *req) {
-            if (webUploadDenied) return req->requestAuthentication();
-            bool ok = webUpdateError.isEmpty() && !Update.hasError();
+            // Check the login here too: a request without a file (e.g. an auth probe)
+            // never reaches the upload handler
+            if (webUploadDenied || (!authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD))) {
+                webUploadDenied = false;
+                return req->requestAuthentication();
+            }
+            if (!webUploadStarted) {
+                req->send(400, "text/plain", "Keine Datei empfangen");
+                return;
+            }
+            bool ok = webUpdateDone && webUpdateError.isEmpty() && !Update.hasError();
             AsyncWebServerResponse *res = req->beginResponse(ok ? 200 : 500, "text/plain",
                                                              ok ? "OK" : webUpdateError.c_str());
             res->addHeader("Connection", "close");
             req->send(res);
-            // Restart only after the response was sent (in loop())
+            webUploadStarted = false;
+            // Restart only after the response was sent (in loop()). Also after a failed
+            // update, because auto-save was blocked and the file system may be unmounted.
             scheduleRestart(1000);
         },
         // Called for every chunk of the uploaded file
@@ -164,7 +177,10 @@ static void setupWebUpdate() {
             if (index == 0) {
                 webUploadDenied = !authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD);
                 webUpdateError = "";
+                webUpdateDone = false;
+                webUploadStarted = false;
                 if (webUploadDenied) return;
+                webUploadStarted = true;
 
                 bool fs = req->hasParam("type") && req->getParam("type")->value() == "fs";
                 beginUpdate(fs);
@@ -181,6 +197,7 @@ static void setupWebUpdate() {
             }
             if (final) {
                 if (Update.end(true)) {
+                    webUpdateDone = true;
                     Serial.printf("OTA: Web-Update fertig (%u Bytes)\n", (unsigned)(index + len));
                 } else {
                     webUpdateError = String("Abschluss: ") + Update.errorString();
