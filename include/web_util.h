@@ -15,8 +15,20 @@ extern volatile bool configSaveNow;
 // Returns the complete body once the last chunk is there, otherwise nullptr.
 const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total);
 
-void hexToRGB(String hex, uint8_t &r, uint8_t &g, uint8_t &b);
 void presetToJson(JsonArray arr, int id, const Preset &p);
+
+// Protection against foreign web pages (CSRF): every /api/ request and the update upload
+// must carry this header. The pages add it automatically (i18n.js); a foreign page
+// cannot set it without the controller's permission (CORS preflight).
+#define API_HEADER "X-DMX"
+bool apiHeaderOk(AsyncWebServerRequest *req);
+
+// Login of the password protection OK (or protection off)?
+// Needed in body/upload handlers: the library calls them BEFORE the middleware.
+bool loginOk(AsyncWebServerRequest *req);
+
+// Login for update/backup OK (web password if protection is on, otherwise update password)?
+bool adminLoginOk(AsyncWebServerRequest *req);
 
 // Access to update/backup: with password protection its login suffices (checked by the middleware),
 // without password protection the update login from ota.h applies. Requests authentication if needed.

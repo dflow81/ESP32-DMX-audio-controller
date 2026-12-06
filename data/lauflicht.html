@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lauflicht-Editor</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
     <script src="/i18n.js"></script>
     <style>
         .ll-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
@@ -27,20 +28,15 @@
 </head>
 <body>
 
-<div class="nav">
-    <img src="/logo.svg" class="nav-logo" alt="">
-    <a href="/">Home</a>
-    <a href="/wifi">WLAN</a>
-    <a href="/dmxconfig">DMX</a>
-    <a href="/mh">Moving Head</a>
-    <a href="/lauflicht" class="active">Lauflicht</a>
-    <a href="/monitor">Monitor</a>
-    <a href="/update">Update</a>
-</div>
+<nav class="nav" data-page="chase"></nav>
 
 <div class="container">
+    <div class="page-head">
+        <h1>Lauflicht-Editor</h1>
+        <p>Eigene Lauflichter malen: Zeile = Schritt, Spalte = Lampe. Sie erscheinen danach als Effekte auf der Live-Seite.</p>
+    </div>
     <div class="card">
-        <span>Eigene Lauflichter</span>
+        <div class="card-head"><h2>Eigene Lauflichter</h2></div>
         <div class="ll-row">
             <select id="slot" onchange="showSlot()"></select>
             <input type="text" id="name" maxlength="20" placeholder="Name, z. B. Polizei">

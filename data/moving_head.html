@@ -5,108 +5,96 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MH Control Center</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
     <script src="/i18n.js"></script>
     <style>
-        :root { --bg: #121212; --card: #1e1e1e; --primary: #007bff; --secondary: #28a745; --warn: #ff8800; --text: #e0e0e0; }
-        body { font-family: sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 0; user-select: none; touch-action: manipulation; }
-        .mh-wrap { padding: 15px; }
-        .card { max-width: 420px; margin: auto; background: var(--card); padding: 20px; border-radius: 16px; border: 1px solid #333; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
-        h3 { margin: 0 0 15px 0; color: var(--primary); text-transform: uppercase; text-align: center; }
-        
-        select { width: 100%; padding: 12px; background: #333; color: white; border: 1px solid #444; border-radius: 8px; font-size: 16px; margin-bottom: 15px; }
-        
-        #joy-zone { width: 240px; height: 240px; background: #252525; border-radius: 50%; margin: 10px auto; position: relative; border: 2px solid #333; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
-        
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
-        button { padding: 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: bold; cursor: pointer; color: white; }
-        button:active { opacity: 0.8; transform: scale(0.98); }
-        
-        .btn-save { background: var(--secondary); }
-        .btn-test { background: var(--warn); grid-column: span 2; }
-        .btn-auto { background: var(--primary); grid-column: span 2; }
-        
-        .section { margin-top: 18px; padding-top: 14px; border-top: 1px solid #333; }
-        .section-title { font-size: 12px; color: #999; text-transform: uppercase; margin-bottom: 8px; }
-        .opt { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; }
-        .extra-row { display: grid; grid-template-columns: 80px 1fr 36px; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
-        .extra-row input[type=range] { width: 100%; }
-        .extra-val { text-align: right; color: var(--primary); }
+        body { user-select: none; touch-action: manipulation; }
+        .mh-layout { display: grid; grid-template-columns: 1fr; gap: 0 14px; align-items: start; }
+        @media (min-width: 900px) { .mh-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+        .mh-layout select { width: 100%; }
 
-        .pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        #joy-zone { width: 240px; height: 240px; background: var(--surface-2); border-radius: 50%; margin: 16px auto;
+                    position: relative; border: 2px solid var(--border); box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
+
+        .mh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+        .mh-grid button { padding: 13px 8px; font-weight: 600; font-size: 13px; }
+        .mh-grid .wide { grid-column: span 2; }
+        .btn-test { background: #3a2c16; color: var(--warn); }
+        .btn-test.running { background: var(--danger-dim); color: var(--danger); }
+
+        .extra-row { display: grid; grid-template-columns: 80px 1fr 36px; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; }
+        .extra-val { text-align: right; color: var(--accent); }
+
+        .pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
         .pos-item { display: flex; }
-        .pos-item .pos-btn { flex: 1; background: #333; text-align: left; border-radius: 8px 0 0 8px; }
-        .pos-item .pos-del { background: #2a2a2a; color: #888; border-radius: 0 8px 8px 0; padding: 14px 10px; }
+        .pos-item .pos-btn { flex: 1; text-align: left; border-radius: 8px 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pos-item .pos-del { color: var(--muted); border-radius: 0 8px 8px 0; padding: 8px 10px; }
+        .pos-item .pos-del:hover { color: var(--danger); }
         .pos-save { display: flex; gap: 8px; margin-top: 10px; }
-        .pos-save input { flex: 1; min-width: 0; padding: 10px; background: #333; color: #fff; border: 1px solid #444; border-radius: 8px; }
-        .hint { font-size: 11px; color: #777; margin-top: 6px; }
+        .pos-save input { flex: 1; }
 
-        #status { font-size: 11px; color: #666; margin-top: 15px; text-align: center; min-height: 1.2em; }
+        #status { font-size: 12px; color: var(--muted); margin-top: 12px; text-align: center; min-height: 1.2em; }
         .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #444; margin-right: 5px; }
-        .led.active { background: #00ff00; box-shadow: 0 0 5px #00ff00; }
+        .led.active { background: var(--ok); box-shadow: 0 0 5px var(--ok); }
     </style>
 </head>
 <body>
 
-<div class="nav">
-    <img src="/logo.svg" class="nav-logo" alt="">
-    <a href="/">Home</a>
-    <a href="/wifi">WLAN</a>
-    <a href="/dmxconfig">DMX</a>
-    <a href="/mh" class="active">Moving Head</a>
-    <a href="/lauflicht">Lauflicht</a>
-    <a href="/monitor">Monitor</a>
-    <a href="/update">Update</a>
-</div>
+<nav class="nav" data-page="mh"></nav>
 
-<div class="mh-wrap">
-<div class="card">
-    <h3>Moving Head Setup</h3>
-    
-    <select id="mhSelect" onchange="selectMH()">
-        <option value="-1">-- Head auswählen --</option>
-    </select>
-
-    <div id="joy-zone"></div>
-
-    <div class="grid">
-        <button class="btn-save" onclick="sendCmd('save?pt=A')">PUNKT A (Start)</button>
-        <button class="btn-save" onclick="sendCmd('save?pt=B')">PUNKT B (Ende)</button>
-        
-        <button id="testBtn" class="btn-test" onclick="toggleTestMove()">MOTOR-TEST STARTEN</button>
-        
-        <button class="btn-auto" onclick="sendCmd('toggleAuto')">BPM AUTO START/STOP</button>
+<div class="container">
+    <div class="page-head">
+        <h1>Moving Head</h1>
+        <p>Head wählen, mit dem Joystick ausrichten und die Eckpunkte für die automatische Bewegung festlegen.</p>
     </div>
 
-    <div class="section">
-        <div class="section-title">Bewegung bei BPM Auto (alle Heads)</div>
-        <select id="movePattern" onchange="saveMovement()">
-            <option value="0">Kreis (springt im Takt)</option>
-            <option value="1">Liegende Acht</option>
-            <option value="2">Schwenk links/rechts</option>
-            <option value="3">Nicken hoch/runter</option>
-            <option value="4">Zufällige Positionen</option>
+    <div class="mh-layout">
+    <section class="card">
+        <div class="card-head"><h2>Moving Head Setup</h2></div>
+        <select id="mhSelect" onchange="selectMH()">
+            <option value="-1">-- Head auswählen --</option>
         </select>
-        <label class="opt"><input type="checkbox" id="moveSpread" onchange="saveMovement()" checked> Heads versetzt (Welle)</label>
-    </div>
 
-    <div class="section">
-        <div class="section-title">Positionen (alle Heads)</div>
-        <div id="positions" class="pos-grid"></div>
-        <div class="pos-save">
-            <input type="text" id="posName" maxlength="24" placeholder="Name, z. B. Bühne">
-            <button class="btn-save" onclick="savePosition()">Speichern</button>
+        <div id="joy-zone"></div>
+
+        <div class="mh-grid">
+            <button class="btn-add" onclick="sendCmd('save?pt=A')">PUNKT A (Start)</button>
+            <button class="btn-add" onclick="sendCmd('save?pt=B')">PUNKT B (Ende)</button>
+            <button id="testBtn" class="btn-test wide" onclick="toggleTestMove()">MOTOR-TEST STARTEN</button>
+            <button class="btn-primary wide" onclick="sendCmd('toggleAuto')">BPM AUTO START/STOP</button>
         </div>
-        <div class="hint">Speichert die aktuelle Position aller Moving Heads. Anfahren schaltet BPM Auto für diese Heads aus.</div>
+        <div id="status"><span id="statusLed" class="led"></span> <span id="statusTxt">Verbunden</span></div>
+    </section>
+
+    <div>
+        <section class="card">
+            <div class="card-head"><h2>Bewegung bei BPM Auto (alle Heads)</h2></div>
+            <select id="movePattern" onchange="saveMovement()">
+                <option value="0">Kreis (springt im Takt)</option>
+                <option value="1">Liegende Acht</option>
+                <option value="2">Schwenk links/rechts</option>
+                <option value="3">Nicken hoch/runter</option>
+                <option value="4">Zufällige Positionen</option>
+            </select>
+            <label class="check"><input type="checkbox" id="moveSpread" onchange="saveMovement()" checked> Heads versetzt (Welle)</label>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><h2>Positionen (alle Heads)</h2></div>
+            <div id="positions" class="pos-grid"></div>
+            <div class="pos-save">
+                <input type="text" id="posName" maxlength="24" placeholder="Name, z. B. Bühne">
+                <button class="btn-save" onclick="savePosition()">Speichern</button>
+            </div>
+            <div class="hint">Speichert die aktuelle Position aller Moving Heads. Anfahren schaltet BPM Auto für diese Heads aus.</div>
+        </section>
+
+        <section class="card" id="extrasSection" style="display:none;">
+            <div class="card-head"><h2>Zusatzkanäle (gewählter Head)</h2></div>
+            <div id="extras"></div>
+        </section>
     </div>
-
-    <div class="section" id="extrasSection" style="display:none;">
-        <div class="section-title">Zusatzkanäle (gewählter Head)</div>
-        <div id="extras"></div>
     </div>
-
-    <div id="status"><span id="statusLed" class="led"></span> <span id="statusTxt">Verbunden</span></div>
-</div>
-
 </div>
 
 <!-- load nipplejs locally from the ESP32 -->
@@ -215,14 +203,14 @@
         isTesting = !isTesting;
 
         if (isTesting) {
-            btn.style.background = "#dc3545";
+            btn.classList.add("running");
             btn.innerText = "TEST LÄUFT... (STOPP)";
             fetch('/api/setBPM?value=120'); // make sure BPM > 30
             if (currentId !== "-1") fetch(`/api/setAuto?id=${currentId}&on=1`); // the selected head moves along
             fetch('/api/setEffect?name=disco');
             setStatus("Test-Modus: Disco-Bewegung aktiv");
         } else {
-            btn.style.background = "var(--warn)";
+            btn.classList.remove("running");
             btn.innerText = "MOTOR-TEST STARTEN";
             fetch('/api/setEffect?name=static');
             setStatus("Test beendet.");
@@ -242,7 +230,7 @@
         zone: document.getElementById('joy-zone'),
         mode: 'static',
         position: {left: '50%', top: '50%'},
-        color: '#007bff',
+        color: '#4fc3f7',
         size: 140
     });
 
@@ -260,6 +248,7 @@
             // fast sending via XHR
             let x = new XMLHttpRequest();
             x.open("GET", `/api/move?id=${currentId}&p=${p}&t=${t}`, true);
+            x.setRequestHeader("X-DMX", "1");
             x.send();
             lastTs = now;
         }
@@ -271,7 +260,7 @@
             const box = document.getElementById('positions');
             box.innerHTML = "";
             if (!list.length) {
-                box.innerHTML = "<div class='hint'>Noch keine Positionen gespeichert.</div>";
+                box.innerHTML = "<div class='hint' style='grid-column: span 2;'>Noch keine Positionen gespeichert.</div>";
                 return;
             }
             list.forEach(p => {

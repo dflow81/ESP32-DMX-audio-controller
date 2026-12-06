@@ -1,10 +1,15 @@
 #pragma once
 
 // Credentials for OTA updates (web page /update and PlatformIO upload via Wi-Fi).
-// If you change the password, also adjust "--auth=" in platformio.ini [env:esp32dev_ota]!
+// OTA_DEFAULT_PASSWORD is only the factory default: change it on the Wi-Fi page
+// ("Update-Passwort"); for PlatformIO uploads put the new password in
+// platformio_local.ini (see platformio.ini).
 #define OTA_HOSTNAME "dmx-controller"   // reachable as http://dmx-controller.local
 #define OTA_USER     "admin"
-#define OTA_PASSWORD "dmxupdate"
+#define OTA_DEFAULT_PASSWORD "dmxupdate"
+
+// Apply a changed update password to ArduinoOTA (done in handleOTA())
+void otaPasswordChanged();
 
 // Starts ArduinoOTA and registers the update page /update on the web server
 void setupOTA();

@@ -3,6 +3,7 @@
 #include "state.h"
 #include "dmx.h"
 #include <vector>
+#include <esp_timer.h>
 
 extern ControllerState state;
 
@@ -72,7 +73,8 @@ static double stepPos() {
         if (frac > 0.999) frac = 0.999; // not beyond the next (not yet detected) beat
         return (state.beatCount + frac) * state.stepsPerBeat;
     }
-    return millis() / (double)max(1, state.timerSpeed);
+    // 64-bit microsecond timer instead of millis(): no overflow after 49.7 days
+    return (esp_timer_get_time() / 1000.0) / max(1, state.timerSpeed);
 }
 
 // Current step (for chase, bounce …) and progress within the step (0…1)
@@ -109,9 +111,13 @@ static bool colorChangeDue(int effectId) {
 }
 static double stepPhase() { double p = stepPos(); return p - floor(p); }
 
-// Time factor for the wave effects (same unit as before: steps)
+// Time factor for the wave effects (same unit as before: steps).
+// Wrapped to a common period of all wave effects (2π · 4200: covers sin(t),
+// sunset's t·0.2 and palette cycles of 2…8 colors), so the float stays small
+// and the waves don't get choppy after days of uptime.
+#define WAVE_PERIOD (TWO_PI * 4200.0)
 float getT() {
-    return (float)stepPos();
+    return (float)fmod(stepPos(), WAVE_PERIOD);
 }
 
 // Helper: ping-pong position (0 … n-1 … 0)
@@ -128,7 +134,7 @@ static int bouncePos() {
 // --------------------------------------------------
 void effectStaticColor() {
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, ctx.r, ctx.g, ctx.b, 255);
+        fxColor(i, ctx.r, ctx.g, ctx.b, 0);
     }
 }
 
@@ -145,7 +151,7 @@ void effectColorFade() {
     if (state.palette.on) paletteAt(t / TWO_PI * state.palette.size, r, g, b);
 
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, r, g, b, 255);
+        fxColor(i, r, g, b, 0);
     }
 }
 
@@ -163,7 +169,7 @@ void effectRainbowWave() {
         uint8_t b = (sin(p + 4.18f) * 127) + 128;
         if (state.palette.on) paletteAt(p / TWO_PI * state.palette.size, r, g, b);
 
-        fxColor(i, r, g, b, 255);
+        fxColor(i, r, g, b, 0);
     }
 }
 
@@ -187,8 +193,8 @@ void effectChase() {
     runnerColor(step / fxCount(), r, g, b);
 
     for (int i = 0; i < fxCount(); i++) {
-        if (inWindow(i, pos)) fxColor(i, r, g, b, 255);
-        else                  fxColor(i, 0, 0, 0, 255);
+        if (inWindow(i, pos)) fxColor(i, r, g, b, 0);
+        else                  fxColor(i, 0, 0, 0, 0);
     }
 }
 
@@ -201,8 +207,8 @@ void effectBounce() {
     runnerColor(stepIndex() / max(1, 2 * (fxCount() - 1)), r, g, b);
 
     for (int i = 0; i < fxCount(); i++) {
-        if (inWindow(i, pos)) fxColor(i, r, g, b, 255);
-        else                  fxColor(i, 0, 0, 0, 255);
+        if (inWindow(i, pos)) fxColor(i, r, g, b, 0);
+        else                  fxColor(i, 0, 0, 0, 0);
     }
 }
 
@@ -227,7 +233,7 @@ void effectDualWave() {
             b = a[2] + (c[2] - a[2]) * f;
         }
 
-        fxColor(i, r, g, b, 255);
+        fxColor(i, r, g, b, 0);
     }
 }
 
@@ -241,7 +247,7 @@ void effectPulse() {
     runnerColor((long)(t / TWO_PI), r, g, b); // with palette: next color per pulse
 
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, r * v / 255, g * v / 255, b * v / 255, 255);
+        fxColor(i, r * v / 255, g * v / 255, b * v / 255, 0);
     }
 }
 
@@ -259,7 +265,7 @@ void effectSparkle() {
 
         s = s > 5 ? s - 5 : 0;
 
-        fxColor(i, s, s, s, 255);
+        fxColor(i, s, s, s, s);
     }
 }
 
@@ -270,7 +276,7 @@ void effectStrobe() {
     uint8_t v = (stepPhase() < constrain(0.25f * fxK(), 0.02f, 0.9f)) ? 255 : 0;  // flash length
 
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -286,7 +292,7 @@ void effectFire() {
         uint8_t g = heat * 0.4;
         uint8_t b = 0;
 
-        fxColor(i, r, g, b, 255);
+        fxColor(i, r, g, b, 0);
     }
 }
 
@@ -297,7 +303,7 @@ void effectCandle() {
     for (int i = 0; i < fxCount(); i++) {
         int f = 20 * fxK();                                      // flicker strength
         uint8_t base = constrain(180 + (int)random(-f, f + 1), 0, 255);
-        fxColor(i, base, base * 0.6, 0, 255);
+        fxColor(i, base, base * 0.6, 0, 0);
     }
 }
 
@@ -313,7 +319,7 @@ void effectAurora() {
         uint8_t g = (p + 1) * 127;
         uint8_t b = 200;
 
-        fxColor(i, 0, g, b, 255);
+        fxColor(i, 0, g, b, 0);
     }
 }
 
@@ -329,7 +335,7 @@ void effectOcean() {
         uint8_t b = (p + 1) * 127;
         uint8_t g = b * 0.5;
 
-        fxColor(i, 0, g, b, 255);
+        fxColor(i, 0, g, b, 0);
     }
 }
 
@@ -344,7 +350,7 @@ void effectSunset() {
     uint8_t b = 0;
 
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, r, g, b, 255);
+        fxColor(i, r, g, b, 0);
     }
 }
 
@@ -355,7 +361,7 @@ void effectFullStrobe() {
     uint8_t v = (stepPhase() < constrain(0.2f * fxK(), 0.02f, 0.9f)) ? 255 : 0;   // flash length
 
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -365,7 +371,7 @@ void effectFullStrobe() {
 void effectRandomStrobe() {
     for (int i = 0; i < fxCount(); i++) {
         uint8_t v = (random(0, 1000) < 100 * fxK()) ? 255 : 0;   // density
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -377,7 +383,7 @@ void effectDimmerWave() {
 
     for (int i = 0; i < fxCount(); i++) {
         uint8_t v = (sin(t + i * 0.4f * fxK()) * 127) + 128;
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -389,7 +395,7 @@ void effectDimmerChase() {
 
     for (int i = 0; i < fxCount(); i++) {
         uint8_t v = inWindow(i, pos) ? 255 : 0;
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -401,7 +407,7 @@ void effectDimmerBounce() {
 
     for (int i = 0; i < fxCount(); i++) {
         uint8_t v = inWindow(i, pos) ? 255 : 0;
-        fxColor(i, v, v, v, 255);
+        fxColor(i, v, v, v, v);
     }
 }
 
@@ -425,7 +431,7 @@ void effectDisco() {
 
     // Apply color to all fixtures
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, c[0], c[1], c[2], 255);
+        fxColor(i, c[0], c[1], c[2], 0);
     }
 }
 
@@ -464,7 +470,7 @@ void effectDisco2() {
     for (int i = 0; i < fxCount(); i++) {
         int idx = fixtureColorIdx[fxGlobal(i)] % count;
         const uint8_t *c = own ? state.palette.c[idx] : palette[idx];
-        fxColor(i, c[0], c[1], c[2], 255);
+        fxColor(i, c[0], c[1], c[2], 0);
     }
 }
 
@@ -493,15 +499,15 @@ void effectLightOrgan() {
             // pow(..., 3.0f) makes the contrast extremely hard: 
             // only the real peaks (kicks) make the lamp light up brightly.
             uint8_t r = pow(low, 3.0f) * 255;
-            fxColor(i, r, 0, 0, 255); 
+            fxColor(i, r, 0, 0, 0); 
         } 
         else if (band == 1) {
             uint8_t g = pow(mid, 3.0f) * 255;
-            fxColor(i, 0, g, 0, 255);
+            fxColor(i, 0, g, 0, 0);
         } 
         else {
             uint8_t b = pow(high, 3.0f) * 255;
-            fxColor(i, 0, 0, b, 255);
+            fxColor(i, 0, 0, b, 0);
         }
     }
 }
@@ -548,7 +554,7 @@ void effectPump() {
     uint8_t r, g, b;
     audioColor(palIdx[s], r, g, b);
     float v = level[s];
-    for (int i = 0; i < fxCount(); i++) fxColor(i, r * v, g * v, b * v, 255);
+    for (int i = 0; i < fxCount(); i++) fxColor(i, r * v, g * v, b * v, 0);
 }
 
 // --------------------------------------------------
@@ -574,7 +580,7 @@ void effectSnareFlash() {
     for (int i = 0; i < fxCount(); i++) {
         fxColor(i, r * base + (255 - r * base) * f,
                    g * base + (255 - g * base) * f,
-                   b * base + (255 - b * base) * f, 255);
+                   b * base + (255 - b * base) * f, 255 * f);
     }
 }
 
@@ -606,7 +612,7 @@ void effectBassWave() {
         uint8_t r, g, b;
         if (state.palette.on) paletteAt((float)i * state.palette.size / max(1, fxCount()), r, g, b);
         else audioColor(palIdx, r, g, b);
-        fxColor(i, r * v, g * v, b * v, 255);
+        fxColor(i, r * v, g * v, b * v, 0);
     }
 }
 
@@ -630,7 +636,7 @@ static void effectUserChase(int slot) {
         uint8_t r = ((a >> 16) & 0xFF) + ((int)((b >> 16) & 0xFF) - (int)((a >> 16) & 0xFF)) * f;
         uint8_t g = ((a >> 8) & 0xFF)  + ((int)((b >> 8) & 0xFF)  - (int)((a >> 8) & 0xFF))  * f;
         uint8_t bl = (a & 0xFF)        + ((int)(b & 0xFF)         - (int)(a & 0xFF))         * f;
-        fxColor(i, r, g, bl, 255);
+        fxColor(i, r, g, bl, 0);
     }
 }
 
@@ -645,7 +651,7 @@ void effectDropReaction(uint8_t action, unsigned long elapsed) {
         // White flash that fades out over the drop duration
         float k = 1.0f - min(1.0f, elapsed / (float)DROP_HOLD_MS);
         uint8_t v = k * k * 255; // quadratic → strong start, soft end
-        for (int i = 0; i < n; i++) fxColor(i, v, v, v, 255);
+        for (int i = 0; i < n; i++) fxColor(i, v, v, v, v);
         return;
     }
 
@@ -661,13 +667,13 @@ void effectDropReaction(uint8_t action, unsigned long elapsed) {
             for (int i = 0; i < n; i++) idx[i] = random(0, 6);
             lastChange = millis();
         }
-        for (int i = 0; i < n; i++) fxColor(i, palette[idx[i]][0], palette[idx[i]][1], palette[idx[i]][2], 255);
+        for (int i = 0; i < n; i++) fxColor(i, palette[idx[i]][0], palette[idx[i]][1], palette[idx[i]][2], 0);
         return;
     }
 
     // DROP_STROBE (default): all lamps white/off in sync, change every 40 ms
     uint8_t s = ((millis() / 40) % 2 == 0) ? 255 : 0;
-    for (int i = 0; i < n; i++) fxColor(i, s, s, s, 255);
+    for (int i = 0; i < n; i++) fxColor(i, s, s, s, s);
 }
 
 // --------------------------------------------------
@@ -678,7 +684,7 @@ void effectManualStrobe() {
     // Fixed ~12 Hz, independent of the effect speed (like the drop strobe)
     uint8_t s = ((millis() / 40) % 2 == 0) ? 255 : 0;
     for (int i = 0; i < fxCount(); i++) {
-        fxColor(i, s, s, s, 255);
+        fxColor(i, s, s, s, s);
     }
 }
 

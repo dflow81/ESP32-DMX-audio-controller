@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DMX Monitor</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
     <script src="/i18n.js"></script>
     <style>
         .mon-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -34,21 +35,16 @@
 </head>
 <body>
 
-<div class="nav">
-    <img src="/logo.svg" class="nav-logo" alt="">
-    <a href="/">Home</a>
-    <a href="/wifi">WLAN</a>
-    <a href="/dmxconfig">DMX</a>
-    <a href="/mh">Moving Head</a>
-    <a href="/lauflicht">Lauflicht</a>
-    <a href="/monitor" class="active">Monitor</a>
-    <a href="/update">Update</a>
-</div>
+<nav class="nav" data-page="monitor"></nav>
 
 <div class="container">
+    <div class="page-head">
+        <h1>DMX-Monitor</h1>
+        <p>Zeigt live, was der Controller auf jedem Kanal sendet, und lässt einzelne Kanäle von Hand setzen.</p>
+    </div>
     <div class="card">
         <div class="mon-head">
-            <span>DMX-Monitor</span>
+            <h2>DMX-Monitor</h2>
             <span class="info" id="info">Lade …</span>
             <button id="pauseBtn" onclick="togglePause()">Pause</button>
         </div>
@@ -67,7 +63,7 @@
     </div>
 
     <div class="card">
-        <span>Kanaltest</span>
+        <div class="card-head"><h2>Kanaltest</h2></div>
         <div class="test-head">
             Ab Kanal <input type="number" id="testStart" min="1" max="505" value="1">
             <button onclick="buildTest()">Anzeigen</button>

@@ -6,6 +6,75 @@
     "use strict";
 
     const EN = {
+        // --- Navigation, shared ---
+        "Live": "Live", "System": "System", "Gespeichert": "Saved", "Fehler:": "Error:", "Abbrechen": "Cancel",
+        "Bearbeiten": "Edit", "Verwerfen": "Discard", "Ungespeicherte Änderungen": "Unsaved changes",
+
+        // --- Live page ---
+        "Farbe & Stimmung": "Color & mood", "Musik": "Music", "Strobe & Weiß": "Strobe & white",
+        "Zeigt live, was an die Lampen gesendet wird (Farbe, Helligkeit, bei Moving Heads die Position). Tippen lässt eine Lampe blinken.":
+            "Shows live what is sent to the lamps (color, brightness, position of moving heads). Tap a lamp to make it flash.",
+
+        // --- Lamps & DMX page ---
+        "Lampen & DMX": "Lamps & DMX",
+        "Welche Lampen an welcher DMX-Adresse hängen und wie ihre Kanäle belegt sind. Änderungen werden erst mit „Speichern“ übernommen.":
+            "Which lamps are at which DMX address and how their channels are laid out. Changes apply only after “Save”.",
+        "Startadresse": "Start address", "Anzahl": "Count", "Lampen hinzufügen": "Add lamps", "z. B. PAR": "e.g. PAR",
+        "Noch keine Lampen angelegt. Unten den Typ wählen und hinzufügen.": "No lamps yet. Choose a type below and add them.",
+        "Mehrere Lampen werden durchnummeriert (PAR 1, PAR 2 …) und bekommen lückenlos aufeinanderfolgende Adressen. Die Reihenfolge der Liste ist auch die Reihenfolge für Lauflicht & Co. – mit ▲ ▼ änderst du sie.":
+            "Several lamps are numbered (PAR 1, PAR 2 …) and get consecutive addresses without gaps. The order of the list is also the order for chases & co. – change it with ▲ ▼.",
+        "Adressen neu durchnummerieren": "Renumber addresses",
+        "Alle Startadressen in der Reihenfolge der Liste lückenlos ab Kanal 1 neu vergeben? Die Adressen an den Lampen musst du danach entsprechend einstellen.":
+            "Reassign all start addresses in list order, without gaps, starting at channel 1? You then have to set the addresses on the lamps accordingly.",
+        "So viele Lampen passen nicht mehr bis Kanal 512.": "That many lamps don't fit below channel 512.",
+        "Zuerst einen Lampentyp anlegen.": "Create a lamp type first.",
+        "von 512 Kanälen belegt": "of 512 channels used", "Erst speichern": "Save first",
+        "Kopie": "Copy", "Duplizieren": "Duplicate", "nach oben": "move up", "nach unten": "move down",
+        "Lampe": "lamp", "Kan.": "ch.",
+        "Adressbelegung": "Address map", "DMX-Kanal 1–512, eine Zeile = 32 Kanäle": "DMX channel 1–512, one row = 32 channels",
+        "frei": "free", "Lampe (Farbe je Lampe)": "Lamp (one color each)", "Überschneidung": "Overlap",
+        "Tippe auf einen belegten Kanal, um die Lampe in der Liste zu finden.": "Tap a used channel to find the lamp in the list.",
+        "Lampentypen": "Lamp types", "Kanalbelegung je Gerätemodell": "Channel layout per model",
+        "Neuer Lampentyp": "New lamp type", "Lampentyp bearbeiten": "Edit lamp type", "Vorlage": "Template",
+        "z. B. PAR7": "e.g. PAR7", "Anzahl Kanäle": "Number of channels", "Änderung übernehmen": "Apply change",
+        "Noch keine Typen angelegt.": "No types yet.",
+        "Trage ein, auf welchem Kanal der Lampe die Funktion liegt – so wie in der Anleitung (1 = erster Kanal). Leer lassen, wenn die Lampe die Funktion nicht hat. Kanäle ohne Funktion (z. B. Strobe, Modus) sendet der Controller mit 0.":
+            "Enter the lamp channel each function is on – as in the manual (1 = first channel). Leave empty if the lamp doesn't have the function. Channels without a function (e.g. strobe, mode) are sent as 0.",
+        "Bitte einen Typnamen eingeben.": "Please enter a type name.",
+        "Bitte die Anzahl der Kanäle eingeben.": "Please enter the number of channels.",
+        "Typ übernommen – zum Übernehmen speichern": "Type updated – save to apply",
+        "wird sofort gespeichert": "saved immediately", "Stoß bei Drop (s)": "Burst on drop (s)",
+        "Automatisch alle (Min)": "Automatically every (min)", "für (s)": "for (s)",
+        "Kanal 0 = keine Nebelmaschine. Den Kanal nicht für eine Lampe verwenden. „Alle 0 Min“ = kein automatischer Nebel. Ob bei Drops genebelt wird, stellst du auf der Live-Seite ein. Der Nebelkanal wirkt unabhängig von Master und Blackout.":
+            "Channel 0 = no fog machine. Don't use the channel for a lamp. “Every 0 min” = no automatic fog. Whether to fog on drops is set on the Live page. The fog channel is independent of master and blackout.",
+        "Konfiguration konnte nicht geladen werden": "Could not load the configuration",
+        "Es gibt Fehler in der Adressbelegung (rot markiert). Trotzdem speichern?":
+            "There are errors in the address map (marked red). Save anyway?",
+        "Gespeichert und übernommen": "Saved and applied",
+        "Alle ungespeicherten Änderungen verwerfen?": "Discard all unsaved changes?",
+
+        // --- System page ---
+        "Netzwerk, Zugang, Zeitplan, Anbindung an andere Geräte und Wartung.":
+            "Network, access, schedule, connection to other devices and maintenance.",
+        "IP:": "IP:", "Verbinden & neu starten": "Connect & restart",
+        "Der Controller startet danach neu und ist unter http://dmx-controller.local erreichbar. Klappt die Verbindung nicht, öffnet er nach einer Minute wieder seinen Hotspot „DMX-Controller“.":
+            "The controller then restarts and can be reached at http://dmx-controller.local. If the connection fails, it opens its hotspot “DMX-Controller” again after one minute.",
+        "Zugang & Passwörter": "Access & passwords",
+        "Die Zeit kommt aus dem Internet (WLAN nötig); ohne Uhrzeit bleibt das Licht an. Außerhalb der Zeit ist alles dunkel – auf der Live-Seite lässt es sich mit „Jetzt einschalten“ bis zum nächsten Wechsel überstimmen.":
+            "The time comes from the internet (Wi-Fi needed); without a time the light stays on. Outside the time window everything is dark – on the Live page “Turn on now” overrides this until the next change.",
+        "Universum": "Universe", "Gerät": "Device", "Display ausschalten nach": "Turn display off after",
+        "Wartung": "Maintenance",
+        "Firmware-Update sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite":
+            "Firmware update as well as backup and restore of the settings are on the page",
+
+        // --- Other page headers ---
+        "Head wählen, mit dem Joystick ausrichten und die Eckpunkte für die automatische Bewegung festlegen.":
+            "Choose a head, aim it with the joystick and set the corner points for the automatic movement.",
+        "Eigene Lauflichter malen: Zeile = Schritt, Spalte = Lampe. Sie erscheinen danach als Effekte auf der Live-Seite.":
+            "Paint your own chases: row = step, column = lamp. They then appear as effects on the Live page.",
+        "Zeigt live, was der Controller auf jedem Kanal sendet, und lässt einzelne Kanäle von Hand setzen.":
+            "Shows live what the controller sends on every channel and lets you set single channels by hand.",
+        "Update & Backup": "Update & backup",
         // --- Menu & general ---
         "WLAN": "Wi-Fi", "Lauflicht": "Chases", "Speichern": "Save", "Löschen": "Delete", "Testen": "Test",
         "Anzeigen": "Show", "Übernehmen": "Apply", "Pause": "Pause", "Weiter": "Resume", "aus": "off", "nie": "never",
@@ -30,8 +99,8 @@
         // --- Effects, master, live buttons ---
         "Effekt-Bibliothek": "Effect library", "Master": "Master", "STROBE": "STROBE", "BLACKOUT": "BLACKOUT",
         "NEBEL": "FOG", "Tippen: Lampe blinkt 5 s": "Tap: lamp flashes for 5 s",
-        "Noch keine Nebelmaschine eingerichtet.\nDen DMX-Kanal stellst du unter DMX → Nebelmaschine ein.":
-            "No fog machine set up yet.\nSet its DMX channel under DMX → Fog machine.",
+        "Noch keine Nebelmaschine eingerichtet.\nDen DMX-Kanal stellst du unter Lampen → Nebelmaschine ein.":
+            "No fog machine set up yet.\nSet its DMX channel under Lamps → Fog machine.",
 
         // --- Presets ---
         "Presets": "Presets", "Name für aktuelle Einstellungen": "Name for current settings",
@@ -70,8 +139,8 @@
             "Own colors for chase, disco, fade & co.",
         "2 Farben": "2 colors", "3 Farben": "3 colors", "4 Farben": "4 colors", "5 Farben": "5 colors",
         "6 Farben": "6 colors", "7 Farben": "7 colors", "8 Farben": "8 colors", "Gruppen": "Groups",
-        "Lampen ordnest du in der DMX-Config einer Gruppe zu. Ohne eigenen Effekt folgt eine Gruppe dem Haupteffekt.":
-            "Assign lamps to a group in the DMX config. Without its own effect a group follows the main effect.",
+        "Lampen ordnest du auf der Seite „Lampen“ einer Gruppe zu. Ohne eigenen Effekt folgt eine Gruppe dem Haupteffekt.":
+            "Assign lamps to a group on the Lamps page. Without its own effect a group follows the main effect.",
         "eigener Effekt": "own effect",
 
         // --- Automation ---
@@ -98,7 +167,7 @@
         "Virtuelle Bühne": "Virtual stage",
         "Zeigt live, was an die Lampen gesendet wird (Farbe, Helligkeit, bei Moving Heads die Position).":
             "Shows live what is sent to the lamps (color, brightness, position for moving heads).",
-        "Noch keine Lampen angelegt (DMX-Config).": "No lamps set up yet (DMX config).",
+        "Noch keine Lampen angelegt (Seite Lampen).": "No lamps set up yet (Lamps page).",
 
         // --- Wi-Fi page ---
         "WLAN Konfiguration": "Wi-Fi configuration", "WLAN Netzwerke": "Wi-Fi networks",
@@ -128,6 +197,16 @@
         "Passwortschutz ist an. Der Browser fragt gleich nach Benutzer und Passwort.":
             "Password protection is on. The browser will ask for user and password.",
         "Passwortschutz ist aus.": "Password protection is off.",
+        "Update- und Hotspot-Passwort": "Update and hotspot password",
+        "Update-Passwort (mind. 4 Zeichen)": "Update password (min. 4 characters)",
+        "Hotspot-Passwort (8–63 Zeichen)": "Hotspot password (8–63 characters)",
+        "Passwörter speichern": "Save passwords", "Werkseinstellung": "factory default",
+        "Ab Werk: Update-Login admin / dmxupdate, Hotspot 12345678. Diese Passwörter stehen öffentlich im Quellcode – bitte ändern. Das Update-Passwort gilt auch für den Upload aus PlatformIO; das Hotspot-Passwort ab dem nächsten Start des Hotspots. Der Tap-Taster beim Einschalten setzt beide auf Werkseinstellung zurück.":
+            "Factory defaults: update login admin / dmxupdate, hotspot 12345678. These passwords are public in the source code – please change them. The update password also applies to uploads from PlatformIO; the hotspot password from the next time the hotspot starts. Holding the tap button while powering on resets both to the factory defaults.",
+        "Das Update-Passwort muss mindestens 4 Zeichen haben.": "The update password must have at least 4 characters.",
+        "Das Hotspot-Passwort muss 8 bis 63 Zeichen haben.": "The hotspot password must have 8 to 63 characters.",
+        "Bitte mindestens ein Passwort eingeben.": "Please enter at least one password.",
+        "Passwörter gespeichert.": "Passwords saved.",
         "noch keins gesetzt": "none set yet", "kein Passwort": "no password",
         "Mehrere Controller synchron": "Synchronize several controllers",
         "Master (gibt den Takt vor)": "Master (sets the beat)", "Slave (folgt dem Master)": "Slave (follows the master)",
@@ -163,6 +242,7 @@
         "Dimmer + RGB, 4 Kanäle": "Dimmer + RGB, 4 channels", "RGB + Dimmer, 4 Kanäle": "RGB + dimmer, 4 channels",
         "Dimmer + RGBW, 5 Kanäle": "Dimmer + RGBW, 5 channels",
         "PAR 6 Kanäle (Dimmer, R, G, B, Strobe, Modus)": "PAR 6 channels (dimmer, R, G, B, strobe, mode)",
+        "PAR 7 Kanäle (Dimmer, R, G, B, Strobe, Modus, Speed)": "PAR 7 channels (dimmer, R, G, B, strobe, mode, speed)",
         "PAR 7 Kanäle (Dimmer, R, G, B, W, Strobe, Modus)": "PAR 7 channels (dimmer, R, G, B, W, strobe, mode)",
         "PAR 8 Kanäle (Dimmer, R, G, B, W, Amber, UV, Strobe)": "PAR 8 channels (dimmer, R, G, B, W, amber, UV, strobe)",
         "Moving Head Spot 9 Kanäle (Pan, Tilt, Farbrad, Gobo, Strobe, Dimmer, Speed, Auto, Reset)":
@@ -257,6 +337,20 @@
 
     // Texts with inserted values
     const PATTERNS = [
+        // Lamps & DMX page: problems, map tooltips, form checks
+        [/^(.*): Typ „(.*)“ fehlt$/, '$1: type "$2" is missing'],
+        [/^(.*): endet bei Kanal (\d+) \(max\. 512\)$/, "$1: ends at channel $2 (max. 512)"],
+        [/^(.*) und (.*) überschneiden sich \(Kanal (.*)\)$/, "$1 and $2 overlap (channel $3)"],
+        [/^Nebelkanal (\d+) liegt in (.*)$/, "Fog channel $1 lies inside $2"],
+        [/^Name „(.*)“ kommt mehrfach vor – .*$/, 'Name "$1" is used more than once – moving head settings are matched by name'],
+        [/^Kanal (\d+): frei$/, "Channel $1: free"],
+        [/^Kanal (\d+): Nebelmaschine$/, "Channel $1: fog machine"],
+        [/^Kanal (\d+): (.*) – (\S+)$/, (m, c, n, f) => `Channel ${c}: ${n} – ${tr(f)}`],
+        [/^Kanal (\d+): (.*)$/, "Channel $1: $2"],
+        [/^(\S+): Kanal muss zwischen 1 und (\d+) liegen\.$/, (m, f, n) => `${tr(f)}: channel must be between 1 and ${n}.`],
+        [/^Kanal (\d+) ist doppelt belegt \((\S+) und (\S+)\)\.$/, (m, c, a, b) => `Channel ${c} is used twice (${tr(a)} and ${tr(b)}).`],
+        [/^Den Typ „(.*)“ gibt es schon\. Überschreiben\?$/, 'Type "$1" already exists. Overwrite?'],
+        [/^Der Typ „(.*)“ wird noch von (\d+) Lampe\(n\) benutzt\.$/, 'Type "$1" is still used by $2 lamp(s).'],
         [/^läuft – Cue (\d+) von (\d+)$/, "running – cue $1 of $2"],
         [/^1 Lampe$/, "1 lamp"],
         [/^(\d+) Lampen$/, "$1 lamps"],

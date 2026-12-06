@@ -127,11 +127,19 @@ Das Display bekommt 3,3 V.
 - **PlatformIO per WLAN:** Umgebung `esp32dev_ota` wählen und **Upload** ausführen.
 - Die Einstellungen liegen im NVS‑Speicher und bleiben bei Updates erhalten.
 
-> **Sicherheit:** Die Standard‑Passwörter stehen in [`include/ota.h`](include/ota.h)
-> (Update, passend dazu `--auth=` in `platformio.ini`) und [`include/wifi.h`](include/wifi.h)
-> (Hotspot). Bitte ändern – und dabei bedenken, dass sie in einem öffentlichen Repo für alle lesbar sind.
-> Für die Bedienung lässt sich auf der Seite **WLAN** ein eigenes Passwort setzen.
-> **Passwort vergessen?** Beim Einschalten den Tap‑Taster (GPIO 14) gedrückt halten.
+> **Sicherheit:** Update‑Login (`dmxupdate`) und Hotspot‑Passwort (`12345678`) sind nur
+> Werkseinstellungen und stehen öffentlich im Quellcode. Auf der Seite **WLAN** unter
+> **Update‑ und Hotspot‑Passwort** eigene setzen. Für den Upload per WLAN aus PlatformIO das neue
+> Update‑Passwort in eine Datei `platformio_local.ini` eintragen (wird nicht ins Repo übernommen):
+> ```ini
+> [env:esp32dev_ota]
+> upload_flags = --auth=DEIN_PASSWORT
+> ```
+> Für die Bedienung lässt sich dort außerdem ein Passwortschutz einschalten.
+> Fremde Webseiten können den Controller nicht steuern: API‑Aufrufe brauchen den Header `X-DMX`,
+> den nur die eigenen Seiten mitsenden (eigene Skripte z. B. mit `curl -H "X-DMX: 1" …`).
+> **Passwort vergessen?** Beim Einschalten den Tap‑Taster (GPIO 14) gedrückt halten – das schaltet
+> den Passwortschutz aus und setzt Update‑ und Hotspot‑Passwort auf Werkseinstellung zurück.
 
 ---
 

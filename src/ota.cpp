@@ -29,31 +29,27 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Update - ESP32 DMX Controller</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/app.js"></script>
 <script src="/i18n.js"></script>
 <style>
-  body { background:#111; color:#ddd; font-family:Arial, sans-serif; margin:0; }
-  .ota { max-width:520px; margin:20px auto; padding:0 16px; }
-  .ota .card { background:#1e1e1e; border-radius:10px; padding:16px; margin-bottom:16px; }
+  /* works without the file system too (then without style.css/app.js) */
+  body { background:#0f1115; color:#e8eaed; font-family:system-ui, Arial, sans-serif; margin:0; }
+  .ota { max-width:560px; margin:0 auto; padding:14px 12px; }
+  .ota .card { background:#181b21; border:1px solid #2c313b; border-radius:10px; padding:16px; margin-bottom:12px; }
   .ota input[type=file] { width:100%; margin:12px 0; color:#ccc; }
   .ota button { width:100%; padding:12px; }
   .ota .bar { height:10px; background:#333; border-radius:5px; overflow:hidden; margin-top:12px; }
   .ota .fill { height:100%; width:0; background:#4fc3f7; transition:width .2s; }
-  .ota .hint { font-size:12px; color:#999; }
+  .ota .hint { font-size:12px; color:#8b93a1; }
   #msg { margin-top:10px; min-height:1.2em; }
 </style>
 </head>
 <body>
-<div class="nav">
-  <img src="/logo.svg" class="nav-logo" alt="">
-  <a href="/">Home</a>
-  <a href="/wifi">WLAN</a>
-  <a href="/dmxconfig">DMX</a>
-  <a href="/mh">Moving Head</a>
-  <a href="/lauflicht">Lauflicht</a>
-  <a href="/monitor">Monitor</a>
-  <a href="/update" class="active">Update</a>
-</div>
+<nav class="nav" data-page="update">
+  <a href="/">Live</a> <a href="/dmxconfig">Lampen</a> <a href="/wifi">System</a> <a href="/update">Update</a>
+</nav>
 <div class="ota">
+  <div class="page-head"><h1>Update &amp; Backup</h1></div>
   <div class="card">
     <b>Firmware</b>
     <div class="hint">Datei: .pio/build/esp32dev/firmware.bin</div>
@@ -86,7 +82,7 @@ function restoreBackup() {
   const msg = document.getElementById("msg");
   if (!file) { msg.textContent = "Bitte zuerst eine Backup-Datei wählen."; return; }
   if (!confirm("Alle aktuellen Einstellungen durch das Backup ersetzen?")) return;
-  file.text().then(text => fetch("/api/restore", { method: "POST", body: text }))
+  file.text().then(text => fetch("/api/restore", { method: "POST", headers: { "X-DMX": "1" }, body: text }))
     .then(async r => {
       if (r.ok) {
         msg.textContent = "Backup wiederhergestellt. Neustart … die Seite lädt gleich neu.";
@@ -108,6 +104,7 @@ function upload(inputId, type) {
   data.append("update", file, file.name);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/update?type=" + type);
+  xhr.setRequestHeader("X-DMX", "1");
   xhr.upload.onprogress = e => {
     if (e.lengthComputable) {
       const p = Math.round(e.loaded / e.total * 100);
@@ -153,7 +150,7 @@ static void setupWebUpdate() {
         [](AsyncWebServerRequest *req) {
             // Check the login here too: a request without a file (e.g. an auth probe)
             // never reaches the upload handler
-            if (webUploadDenied || (!authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD))) {
+            if (webUploadDenied || !adminLoginOk(req)) {
                 webUploadDenied = false;
                 return req->requestAuthentication();
             }
@@ -175,7 +172,8 @@ static void setupWebUpdate() {
         [](AsyncWebServerRequest *req, const String &filename, size_t index,
            uint8_t *data, size_t len, bool final) {
             if (index == 0) {
-                webUploadDenied = !authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD);
+                // The upload handler runs before the middleware → check login + header here
+                webUploadDenied = !adminLoginOk(req) || !apiHeaderOk(req);
                 webUpdateError = "";
                 webUpdateDone = false;
                 webUploadStarted = false;
@@ -211,7 +209,7 @@ static void setupWebUpdate() {
 // ------------------------------------------------------------
 static void setupArduinoOTA() {
     ArduinoOTA.setHostname(OTA_HOSTNAME);
-    ArduinoOTA.setPassword(OTA_PASSWORD);
+    ArduinoOTA.setPassword(otaPassword());
 
     ArduinoOTA.onStart([]() {
         beginUpdate(ArduinoOTA.getCommand() == U_SPIFFS);
@@ -232,6 +230,13 @@ void setupOTA() {
     Serial.printf("OTA bereit: http://%s.local/update\n", OTA_HOSTNAME);
 }
 
+static volatile bool otaPassDirty = false;
+void otaPasswordChanged() { otaPassDirty = true; }
+
 void handleOTA() {
+    if (otaPassDirty) {   // new update password (from the web UI) → also for PlatformIO
+        otaPassDirty = false;
+        ArduinoOTA.setPassword(otaPassword());
+    }
     ArduinoOTA.handle();
 }

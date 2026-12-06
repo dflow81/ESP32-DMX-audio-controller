@@ -2,6 +2,8 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include "ota.h"
+#include "wifi.h"
 
 // The config is stored as JSON in NVS (not in the file system).
 // That way a file system upload (web interface) can never overwrite the settings.
@@ -80,6 +82,9 @@ void applyFixtureExtras() {
 // ----------------------------------------------------
 // Presets
 // ----------------------------------------------------
+const char* otaPassword() { return state.otaPass.length() >= 4 ? state.otaPass.c_str() : OTA_DEFAULT_PASSWORD; }
+const char* apPassword()  { return state.apPass.length() >= 8 ? state.apPass.c_str() : AP_DEFAULT_PASSWORD; }
+
 int findPreset(const String &name) {
     for (size_t i = 0; i < state.presets.size(); i++) {
         if (state.presets[i].name == name) return i;
@@ -129,6 +134,9 @@ void applyPreset(int index, bool persist) {
 int registerTap() {
     static unsigned long taps[8];
     static int tapCount = 0;
+    static portMUX_TYPE tapMux = portMUX_INITIALIZER_UNLOCKED;
+    // Called from the web server and from loop() (button) → protect the tap list
+    portENTER_CRITICAL(&tapMux);
     unsigned long now = millis();
 
     if (tapCount > 0 && now - taps[tapCount - 1] > 2000) tapCount = 0;
@@ -141,7 +149,9 @@ int registerTap() {
         state.bpmLocked = true;
     }
     if (state.bpmLocked) state.clockSyncMs = now;
-    return (int)roundf(state.bpm);
+    float bpm = state.bpm;
+    portEXIT_CRITICAL(&tapMux);
+    return (int)roundf(bpm);
 }
 
 Preset capturePreset(const String &name) {
@@ -360,7 +370,9 @@ bool importConfigJson(const char *json, size_t len, String &error) {
     doc["wifi_ssid"] = state.wifi_ssid;
     doc["wifi_pass"] = state.wifi_pass;
     doc["mqtt"]["pass"] = state.mqttPass;
-    doc["auth"]["pass"] = state.authPass;   // Keep the device's password
+    doc["auth"]["pass"] = state.authPass;   // Keep the device's passwords
+    doc["auth"]["otaPass"] = state.otaPass;
+    doc["auth"]["apPass"] = state.apPass;
 
     if (!writeConfigToNVS(doc)) {
         error = "Speichern fehlgeschlagen";
@@ -478,7 +490,11 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
     JsonObject auth = doc["auth"].to<JsonObject>();
     auth["on"]   = state.authOn;
     auth["user"] = state.authUser;
-    if (includeWifi) auth["pass"] = state.authPass;
+    if (includeWifi) {
+        auth["pass"]    = state.authPass;
+        auth["otaPass"] = state.otaPass;
+        auth["apPass"]  = state.apPass;
+    }
 
     // Smart auto show, sync, MQTT
     doc["autoShowSmart"] = state.autoShowSmart;
@@ -686,7 +702,7 @@ void loadConfig() {
     state.master         = doc["master"]         | 255;
     state.wifi_ssid      = doc["wifi_ssid"]      | "";
     state.wifi_pass      = doc["wifi_pass"]      | "";
-    state.audioThreshold = doc["audioThreshold"] | 45; // Load or default
+    state.audioThreshold = constrain((int)(doc["audioThreshold"] | 45), 0, 200);
     state.dropEnabled    = doc["dropEnabled"]    | true;
     state.dropAction     = constrain((int)(doc["dropAction"] | (int)DROP_STROBE), 0, DROP_ACTION_COUNT - 1);
     state.dropPreset     = doc["dropPreset"]     | "";
@@ -768,6 +784,8 @@ void loadConfig() {
     state.authOn   = auth["on"]   | false;
     state.authUser = auth["user"] | "admin";
     if (auth["pass"].is<const char*>()) state.authPass = auth["pass"].as<String>();
+    state.otaPass = auth["otaPass"] | "";
+    state.apPass  = auth["apPass"]  | "";
 
     // Smart auto show, sync, MQTT
     state.autoShowSmart = doc["autoShowSmart"] | false;
@@ -865,6 +883,5 @@ void loadConfig() {
 void initState() {
     if (!stateMutex) stateMutex = xSemaphoreCreateMutex();
     memset(state.dmx, 0, 512);
-    memset(state.dmxPreview, 0, 512);
     loadConfig();
 }

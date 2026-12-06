@@ -138,6 +138,7 @@ void registerFixtureRoutes() {
 
     // API: moving head list
     server.on("/api/fixtures", HTTP_GET, [](AsyncWebServerRequest *req){
+        StateLock lock;   // the list may be rebuilt by /api/saveConfig at the same time
         JsonDocument doc;
         JsonArray array = doc.to<JsonArray>();
         for (size_t i = 0; i < state.fixtures.size(); i++) {
@@ -332,6 +333,8 @@ void registerFixtureRoutes() {
         au["on"]      = state.authOn;
         au["user"]    = state.authUser;
         au["hasPass"] = state.authPass.length() >= 4;   // never send the password itself
+        au["ownOtaPass"] = state.otaPass.length() >= 4; // false = factory default
+        au["ownApPass"]  = state.apPass.length() >= 8;
         JsonArray chases = doc["userChases"].to<JsonArray>();
         for (int c = 0; c < USER_CHASES; c++) chases.add(state.userChases[c].name);
         doc["ip"]           = WiFi.isConnected() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();

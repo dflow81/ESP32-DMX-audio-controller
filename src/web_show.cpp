@@ -126,6 +126,16 @@ void registerShowRoutes() {
         }
         if ((v = param("authOn")).length()) state.authOn = v.toInt() != 0;
 
+        // Update and hotspot password ("" = back to the factory default)
+        if (req->hasParam("otaPass")) {
+            String p = param("otaPass");
+            if (p.isEmpty() || p.length() >= 4) { state.otaPass = p.substring(0, 32); otaPasswordChanged(); }
+        }
+        if (req->hasParam("apPass")) {
+            String p = param("apPass");
+            if (p.isEmpty() || (p.length() >= 8 && p.length() <= 63)) state.apPass = p;   // WPA2: 8…63
+        }
+
         // Language (for the display)
         if ((v = param("lang")).length()) state.langEn = (v == "en");
 
@@ -382,7 +392,7 @@ void registerShowRoutes() {
     // --- API for audio threshold (noise gate) ---
     server.on("/api/setThreshold", HTTP_GET, [](AsyncWebServerRequest *req){
         if (req->hasParam("value")) {
-            state.audioThreshold = req->getParam("value")->value().toInt();
+            state.audioThreshold = constrain(req->getParam("value")->value().toInt(), 0, 200); // slider range
             markConfigDirty();
             req->send(200, "text/plain", "OK");
         } else { req->send(400, "text/plain", "Error"); }
@@ -412,7 +422,7 @@ void registerShowRoutes() {
     // --- API for BPM (for the motor test in the MH UI) ---
     server.on("/api/setBPM", HTTP_GET, [](AsyncWebServerRequest *req){
         if (req->hasParam("value")) {
-            state.bpm = req->getParam("value")->value().toInt();
+            state.bpm = constrain(req->getParam("value")->value().toInt(), 0, 250);
             req->send(200, "text/plain", "OK");
         } else { req->send(400, "text/plain", "Error"); }
     });
@@ -421,7 +431,7 @@ void registerShowRoutes() {
     server.on("/api/setColor", HTTP_GET, [](AsyncWebServerRequest *req){
         if (req->hasParam("hex")) {
             StateLock lock;
-            hexToRGB(req->getParam("hex")->value(), state.colorR, state.colorG, state.colorB);
+            hexToColor(req->getParam("hex")->value(), state.colorR, state.colorG, state.colorB);
             state.currentEffect = "static"; 
             state.activePreset = -1;   // changed by hand
             state.fadeRequest = true;

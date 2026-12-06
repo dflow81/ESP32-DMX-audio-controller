@@ -3,95 +3,142 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
     <script src="/i18n.js"></script>
-    <title>WLAN Konfiguration</title>
 </head>
 <body>
 
-<!-- NAVIGATION -->
-<div class="nav">
-    <img src="/logo.svg" class="nav-logo" alt="">
-    <a href="/">Home</a>
-    <a href="/wifi" class="active">WLAN</a>
-    <a href="/dmxconfig">DMX</a>
-    <a href="/mh">Moving Head</a>
-    <a href="/lauflicht">Lauflicht</a>
-    <a href="/monitor">Monitor</a>
-    <a href="/update">Update</a>
-</div>
+<nav class="nav" data-page="system"></nav>
 
 <div class="container">
-    
-    <!-- SCAN AREA -->
-    <div class="card">
-        <h2>WLAN Netzwerke</h2>
-        <p style="color: #888; font-size: 0.9em;">Scanne nach verfügbaren Netzwerken in der Umgebung.</p>
+
+    <div class="page-head">
+        <h1>System</h1>
+        <p>Netzwerk, Zugang, Zeitplan, Anbindung an andere Geräte und Wartung.</p>
+    </div>
+
+    <div class="layout-2">
+    <div class="col">
+
+    <!-- ===================== WI-FI ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>WLAN</h2>
+            <span class="card-sub">IP: <b id="ipAddr">–</b></span>
+        </div>
         <button onclick="scan()" id="scanBtn">Netzwerke scannen</button>
-        
-        <div id="list" style="margin-top: 15px; max-height: 300px; overflow-y: auto;">
-            <!-- networks appear here -->
+        <div id="list" style="margin-top: 12px; max-height: 260px; overflow-y: auto;"></div>
+
+        <div class="form-row">
+            <label class="field">Netzwerkname (SSID)
+                <input id="ssid" type="text" placeholder="Netzwerk wählen oder tippen">
+            </label>
+            <label class="field">Passwort
+                <input id="pass" type="password" placeholder="Passwort eingeben">
+            </label>
         </div>
-    </div>
-
-    <!-- INPUT AREA -->
-    <div class="card">
-        <h2>Verbindung herstellen</h2>
-        
-        <div class="input-group">
-            <label for="ssid">Netzwerkname (SSID)</label>
-            <input id="ssid" type="text" placeholder="Netzwerk wählen oder tippen">
+        <div class="btn-row">
+            <button class="btn-save" onclick="save()">Verbinden &amp; neu starten</button>
         </div>
+        <p class="hint">Der Controller startet danach neu und ist unter http://dmx-controller.local erreichbar.
+            Klappt die Verbindung nicht, öffnet er nach einer Minute wieder seinen Hotspot „DMX-Controller“.</p>
+    </section>
 
-        <div class="input-group" style="margin-top: 15px;">
-            <label for="pass">Passwort</label>
-            <input id="pass" type="password" placeholder="Passwort eingeben">
-        </div>
+    <!-- ===================== ACCESS ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>Zugang &amp; Passwörter</h2></div>
 
-        <button class="btn-save" style="width: 100%; margin-top: 20px;" onclick="save()">Einstellungen speichern</button>
-    </div>
-
-    <!-- RESET AREA -->
-    <div class="card">
-        <h2>Zugang (Passwort)</h2>
-        <label class="net-row"><input type="checkbox" id="authOn"> Bedienung nur mit Passwort</label>
+        <label class="check"><input type="checkbox" id="authOn"> Bedienung nur mit Passwort</label>
         <div class="net-grid">
             <label>Benutzer<input type="text" id="authUser" value="admin" autocomplete="off"></label>
             <label>Passwort (mind. 4 Zeichen)<input type="password" id="authPass" placeholder="unverändert" autocomplete="new-password"></label>
         </div>
-        <button class="btn-save" style="width:100%; margin-top:12px;" onclick="saveAuth()">Zugang speichern</button>
-        <p class="net-hint">Schützt alle Seiten und Funktionen. Nach dem Einschalten fragt der Browser einmal nach
-            Benutzer und Passwort. Update und Backup nutzen dann ebenfalls dieses Passwort.<br>
-            <b>Passwort vergessen?</b> Beim Einschalten des Controllers den Tap-Taster (GPIO 14) gedrückt halten –
-            dann ist der Passwortschutz wieder aus.</p>
-    </div>
+        <div class="btn-row"><button class="btn-save" onclick="saveAuth()">Zugang speichern</button></div>
+        <p class="hint">Schützt alle Seiten und Funktionen. Nach dem Einschalten fragt der Browser einmal nach
+            Benutzer und Passwort. Update und Backup nutzen dann ebenfalls dieses Passwort.</p>
 
-    <div class="card">
-        <h2>Mehrere Controller synchron</h2>
-        <div class="net-row">
-            <label>Rolle
+        <div class="section-label">Update- und Hotspot-Passwort</div>
+        <div class="net-grid">
+            <label>Update-Passwort (mind. 4 Zeichen)<input type="password" id="otaPass" placeholder="Werkseinstellung" autocomplete="new-password"></label>
+            <label>Hotspot-Passwort (8–63 Zeichen)<input type="password" id="apPass" placeholder="Werkseinstellung" autocomplete="new-password"></label>
+        </div>
+        <div class="btn-row"><button class="btn-save" onclick="savePasswords()">Passwörter speichern</button></div>
+        <p class="hint">Ab Werk: Update-Login admin / dmxupdate, Hotspot 12345678. Diese Passwörter stehen öffentlich im Quellcode – bitte ändern. Das Update-Passwort gilt auch für den Upload aus PlatformIO; das Hotspot-Passwort ab dem nächsten Start des Hotspots. Der Tap-Taster beim Einschalten setzt beide auf Werkseinstellung zurück.</p>
+        <p class="hint"><b>Passwort vergessen?</b> Beim Einschalten des Controllers den Tap-Taster (GPIO 14) gedrückt halten –
+            dann ist der Passwortschutz wieder aus.</p>
+    </section>
+
+    <!-- ===================== SCHEDULE ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Zeitplan</h2>
+            <span class="card-sub">Uhrzeit des Controllers: <b id="scheduleTime">–</b></span>
+        </div>
+        <label class="check"><input type="checkbox" id="scheduleOn" onchange="saveSchedule()"> Licht nur zu bestimmten Zeiten</label>
+        <div class="form-row">
+            <label class="field narrow">an ab <input id="scheduleStart" type="time" value="18:00" onchange="saveSchedule()"></label>
+            <label class="field narrow">aus ab <input id="scheduleEnd" type="time" value="02:00" onchange="saveSchedule()"></label>
+            <label class="field">beim Einschalten <select id="schedulePreset" onchange="saveSchedule()"></select></label>
+        </div>
+        <p class="hint">Die Zeit kommt aus dem Internet (WLAN nötig); ohne Uhrzeit bleibt das Licht an.
+            Außerhalb der Zeit ist alles dunkel – auf der Live-Seite lässt es sich mit „Jetzt einschalten“
+            bis zum nächsten Wechsel überstimmen.</p>
+    </section>
+
+    </div>
+    <div class="col">
+
+    <!-- ===================== ART-NET ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>PC-Steuerung (Art-Net / sACN)</h2></div>
+        <label class="check"><input type="checkbox" id="netInput" onchange="saveNet()"> Steuerung per Art-Net / sACN erlauben</label>
+        <div class="form-row">
+            <label class="field narrow">Universum
+                <input id="netUniverse" type="number" min="1" max="32768" value="1" onchange="saveNet()">
+            </label>
+        </div>
+        <p class="hint">
+            In der Lichtsoftware (z.&nbsp;B. QLC+) einen Art-Net- oder E1.31-Ausgang auf
+            <b id="netIp">diese IP</b> und das gleiche Universum einstellen. Solange Daten kommen,
+            steuert der PC die Lampen (nur Blackout wirkt noch); 3&nbsp;s nach dem letzten Paket
+            übernehmen wieder die Effekte.<br>
+            Universum 1 = Art-Net-Universum 0 bzw. sACN-Universum 1 (wie in QLC+ angezeigt).
+        </p>
+    </section>
+
+    <!-- ===================== SYNC ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>Mehrere Controller synchron</h2></div>
+        <div class="form-row">
+            <label class="field">Rolle
                 <select id="syncRole" onchange="saveSync()">
                     <option value="0">aus</option>
                     <option value="1">Master (gibt den Takt vor)</option>
                     <option value="2">Slave (folgt dem Master)</option>
                 </select>
             </label>
-            <label>Gruppe
+            <label class="field narrow">Gruppe
                 <select id="syncGroup" onchange="saveSync()">
                     <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
                     <option>6</option><option>7</option><option>8</option><option>9</option>
                 </select>
             </label>
         </div>
-        <p class="net-hint">Per ESP-NOW (direkt von ESP zu ESP). Der Master sendet Beat, Tempo, Effekt, Farben,
+        <p class="hint">Per ESP-NOW (direkt von ESP zu ESP). Der Master sendet Beat, Tempo, Effekt, Farben,
             Palette, Blackout, Strobe und Drops; Slaves übernehmen das für ihre eigenen Lampen. Alle Controller
             müssen im <b>selben WLAN</b> sein und die gleiche Gruppe haben. Fällt der Master aus, arbeitet ein
             Slave nach 1,5 s wieder selbstständig.</p>
-    </div>
+    </section>
 
-    <div class="card">
-        <h2>MQTT / Home Assistant</h2>
-        <label class="net-row"><input type="checkbox" id="mqttOn"> MQTT verwenden</label>
+    <!-- ===================== MQTT ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>MQTT / Home Assistant</h2>
+            <span class="card-sub">Status: <b id="mqttState">–</b></span>
+        </div>
+        <label class="check"><input type="checkbox" id="mqttOn"> MQTT verwenden</label>
         <div class="net-grid">
             <label>Broker (IP/Name)<input type="text" id="mqttHost" placeholder="z. B. 192.168.178.10"></label>
             <label>Port<input type="number" id="mqttPort" value="1883"></label>
@@ -99,34 +146,64 @@
             <label>Passwort<input type="password" id="mqttPass" placeholder="unverändert" autocomplete="new-password"></label>
             <label>Topic<input type="text" id="mqttTopic" value="dmxcontroller"></label>
         </div>
-        <button class="btn-save" style="width:100%; margin-top:12px;" onclick="saveMqtt()">MQTT speichern</button>
-        <p class="net-hint">Status: <b id="mqttState">–</b><br>
-            Home Assistant findet den Controller automatisch (MQTT-Discovery): als Licht (an/aus = Blackout,
+        <div class="btn-row"><button class="btn-save" onclick="saveMqtt()">MQTT speichern</button></div>
+        <p class="hint">Home Assistant findet den Controller automatisch (MQTT-Discovery): als Licht (an/aus = Blackout,
             Helligkeit = Master, Farbe, Effekte), Preset-Auswahl und BPM-Sensor. Voraussetzung ist ein MQTT-Broker,
             z. B. das Mosquitto-Add-on in Home Assistant.</p>
-    </div>
+    </section>
 
-    <div class="card" style="border: 1px solid #451a1a; margin-top: 40px;">
-        <h2 style="color: #ff5252;">Gefahrenzone</h2>
-        <p style="color: #888; font-size: 0.85em;">Löscht die gespeicherten WLAN-Daten. Der Controller startet danach im Access-Point-Modus neu.</p>
-        <button onclick="clearWifi()" style="background: #3a1a1a; color: #ff5252; border: 1px solid #5a2a2a; width: 100%; padding: 12px;">
-            Gespeichertes WLAN löschen
-        </button>
-    </div>
+    <!-- ===================== DEVICE ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>Gerät</h2></div>
+        <div class="form-row">
+            <label class="field">Display ausschalten nach
+                <select id="displayOffMin" onchange="saveDisplay()">
+                    <option value="0">nie</option>
+                    <option value="5">5 Min</option>
+                    <option value="15">15 Min</option>
+                    <option value="30">30 Min</option>
+                    <option value="60">60 Min</option>
+                </select>
+            </label>
+        </div>
+        <p class="hint">Schützt das OLED vor dem Einbrennen. Nach der halben Zeit wird es gedimmt; Musik, Bedienung oder ein Taster wecken es wieder.</p>
 
+        <div class="section-label">Taster / Fußschalter</div>
+        <table>
+            <tr><th>GPIO</th><th>Funktion</th></tr>
+            <tr><td>25</td><td>Strobe (halten)</td></tr>
+            <tr><td>26</td><td>Blackout an/aus</td></tr>
+            <tr><td>27</td><td>Nebel (halten)</td></tr>
+            <tr><td>14</td><td>Tap-Tempo</td></tr>
+            <tr><td>13</td><td>Nächstes Preset</td></tr>
+        </table>
+        <p class="hint">Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). Die Belegung steht in <code>include/buttons.h</code>.</p>
+    </section>
+
+    <!-- ===================== MAINTENANCE ===================== -->
+    <section class="card danger-zone">
+        <div class="card-head"><h2>Wartung</h2></div>
+        <p class="hint">Firmware-Update sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite
+            <a href="/update">Update</a>.</p>
+        <div class="btn-row">
+            <button class="btn-danger" onclick="clearWifi()">Gespeichertes WLAN löschen</button>
+        </div>
+        <p class="hint">Löscht die gespeicherten WLAN-Daten. Der Controller startet danach im Access-Point-Modus neu.</p>
+    </section>
+
+    </div>
+    </div>
 </div>
 
-<style>
-    .net-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; font-size: 14px; }
-    .net-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; font-size: 13px; }
-    .net-grid label { display: flex; flex-direction: column; gap: 4px; }
-    .net-grid input, .net-row select { padding: 8px; background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 6px; }
-    .net-hint { font-size: 12px; color: #888; }
-</style>
 <script>
-// --- Sync + MQTT ---
+// ---------- Load ----------
+let authHasPass = false;
 function loadNet() {
     fetch("/api/getConfig").then(r => r.json()).then(cfg => {
+        if (cfg.ip) {
+            document.getElementById("ipAddr").textContent = cfg.ip;
+            document.getElementById("netIp").textContent = cfg.ip;
+        }
         const s = cfg.syncCfg || {};
         document.getElementById("syncRole").value = String(s.role || 0);
         document.getElementById("syncGroup").value = String(s.group || 1);
@@ -142,10 +219,24 @@ function loadNet() {
         document.getElementById("authUser").value = au.user || "admin";
         document.getElementById("authPass").placeholder = au.hasPass ? "unverändert" : "noch keins gesetzt";
         authHasPass = !!au.hasPass;
+        document.getElementById("otaPass").placeholder = au.ownOtaPass ? "unverändert" : "Werkseinstellung";
+        document.getElementById("apPass").placeholder = au.ownApPass ? "unverändert" : "Werkseinstellung";
+
+        document.getElementById("netInput").checked = !!cfg.netInput;
+        document.getElementById("netUniverse").value = cfg.netUniverse || 1;
+        const sch = cfg.schedule || {};
+        document.getElementById("scheduleOn").checked = !!sch.on;
+        document.getElementById("scheduleStart").value = sch.start || "18:00";
+        document.getElementById("scheduleEnd").value = sch.end || "02:00";
+        document.getElementById("scheduleTime").textContent = sch.time || "noch keine (kein Internet?)";
+        document.getElementById("displayOffMin").value = String(cfg.displayOffMin ?? 15);
+        loadSchedulePresets(sch.preset || "");
     });
 }
 
-let authHasPass = false;
+const saved = r => toast(r.ok ? "Gespeichert" : "Fehler beim Speichern.", !r.ok);
+
+// ---------- Access ----------
 function saveAuth() {
     const on = document.getElementById("authOn").checked;
     const user = document.getElementById("authUser").value.trim() || "admin";
@@ -163,10 +254,56 @@ function saveAuth() {
     });
 }
 
+function savePasswords() {
+    const ota = document.getElementById("otaPass").value;
+    const ap = document.getElementById("apPass").value;
+    if (!ota && !ap) return alert("Bitte mindestens ein Passwort eingeben.");
+    if (ota && ota.length < 4) return alert("Das Update-Passwort muss mindestens 4 Zeichen haben.");
+    if (ap && (ap.length < 8 || ap.length > 63)) return alert("Das Hotspot-Passwort muss 8 bis 63 Zeichen haben.");
+    let q = [];
+    if (ota) q.push("otaPass=" + encodeURIComponent(ota));
+    if (ap) q.push("apPass=" + encodeURIComponent(ap));
+    fetch("/api/settings?" + q.join("&")).then(r => {
+        document.getElementById("otaPass").value = "";
+        document.getElementById("apPass").value = "";
+        if (!r.ok) return alert("Fehler beim Speichern.");
+        toast("Passwörter gespeichert.");
+        loadNet();
+    });
+}
+
+// ---------- Schedule, Art-Net, display ----------
+function loadSchedulePresets(selected) {
+    fetch("/api/presets").then(r => r.json()).then(list => {
+        const sel = document.getElementById("schedulePreset");
+        sel.innerHTML = "";
+        sel.appendChild(new Option("– keins –", ""));
+        list.forEach(p => sel.appendChild(new Option(p.name, p.name)));
+        sel.value = selected;
+    });
+}
+
+function saveSchedule() {
+    const on = document.getElementById("scheduleOn").checked ? 1 : 0;
+    const v = id => encodeURIComponent(document.getElementById(id).value);
+    fetch(`/api/settings?scheduleOn=${on}&scheduleStart=${v("scheduleStart")}&scheduleEnd=${v("scheduleEnd")}&schedulePreset=${v("schedulePreset")}`).then(saved);
+}
+
+function saveNet() {
+    const on = document.getElementById("netInput").checked ? 1 : 0;
+    const uni = parseInt(document.getElementById("netUniverse").value) || 1;
+    fetch(`/api/settings?netInput=${on}&netUniverse=${uni}`).then(saved);
+}
+
+function saveDisplay() {
+    fetch("/api/settings?displayOffMin=" + document.getElementById("displayOffMin").value).then(saved);
+}
+
+// ---------- Sync + MQTT ----------
 function saveSync() {
     const role = document.getElementById("syncRole").value;
     const group = document.getElementById("syncGroup").value;
-    fetch(`/api/settings?syncRole=${role}&syncGroup=${group}`);
+    fetch(`/api/settings?syncRole=${role}&syncGroup=${group}`).then(saved);
 }
 
 function saveMqtt() {
@@ -177,7 +314,7 @@ function saveMqtt() {
     if (pass) q += "&mqttPass=" + encodeURIComponent(pass);   // empty = don't change the password
     fetch("/api/settings?" + q).then(r => {
         document.getElementById("mqttPass").value = "";
-        alert(r.ok ? "MQTT gespeichert – der Controller verbindet sich neu." : "Fehler beim Speichern.");
+        toast(r.ok ? "MQTT gespeichert – der Controller verbindet sich neu." : "Fehler beim Speichern.", !r.ok);
         loadNet();
     });
 }
@@ -189,19 +326,14 @@ function pollMqtt() {
         document.getElementById("mqttState").textContent = !on ? "aus" : (st.mqtt ? "verbunden ✓" : "nicht verbunden");
     }).catch(() => {});
 }
-loadNet();
-setInterval(pollMqtt, 3000);
 
-/**
- * Scans for networks
- */
+// ---------- Wi-Fi ----------
 function scan() {
     const btn = document.getElementById("scanBtn");
     const listDiv = document.getElementById("list");
-    
     btn.innerText = "Suche läuft...";
     btn.disabled = true;
-    listDiv.innerHTML = "<p style='color:#888'>Scan wird durchgeführt...</p>";
+    listDiv.innerHTML = "<p class='hint'>Scan wird durchgeführt...</p>";
 
     // The ESP scans in the background: 202 = still running → ask again after 1 s
     let tries = 0;
@@ -225,22 +357,20 @@ function scan() {
                 showNetworks(list || []);
                 done();
             })
-            .catch(err => {
-                listDiv.innerHTML = "<p style='color:#ff5252'>Fehler beim Scannen.</p>";
+            .catch(() => {
+                listDiv.innerHTML = "<p class='error-text'>Fehler beim Scannen.</p>";
                 done();
             });
     };
     poll();
 }
 
-/**
- * Show the network list (insert SSIDs as text, not as HTML)
- */
+// Network list (SSIDs as text, not as HTML)
 function showNetworks(list) {
     const listDiv = document.getElementById("list");
     listDiv.innerHTML = "";
     if (list.length === 0) {
-        listDiv.innerHTML = "<p style='color:#ff5252'>Keine Netzwerke gefunden.</p>";
+        listDiv.innerHTML = "<p class='error-text'>Keine Netzwerke gefunden.</p>";
         return;
     }
     list.sort((a, b) => b.rssi - a.rssi);
@@ -248,67 +378,50 @@ function showNetworks(list) {
         const item = document.createElement("div");
         item.className = "ssid-item";
         item.onclick = () => selectSSID(n.ssid);
-
         const name = document.createElement("span");
         name.style.fontWeight = "bold";
         name.textContent = n.ssid;
-
         const rssi = document.createElement("span");
         rssi.className = "rssi";
         rssi.textContent = n.rssi + " dBm";
-
         item.append(name, rssi);
         listDiv.appendChild(item);
     });
 }
 
-/**
- * Select SSID
- */
 function selectSSID(s) {
     document.getElementById("ssid").value = s;
     document.getElementById("pass").focus();
 }
 
-/**
- * Save Wi-Fi credentials
- */
 function save() {
     const ssid = document.getElementById("ssid").value;
     const pass = document.getElementById("pass").value;
-
-    if(!ssid) return alert("Bitte wählen Sie ein WLAN!");
-
-    let data = { ssid: ssid, pass: pass };
-
+    if (!ssid) return alert("Bitte wählen Sie ein WLAN!");
     fetch("/api/saveWifi", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(data)
-    })
-    .then(res => {
-        if(res.ok) alert("Gespeichert! Controller startet neu.");
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ssid, pass })
+    }).then(res => {
+        if (res.ok) alert("Gespeichert! Controller startet neu.");
         else alert("Fehler beim Speichern.");
     });
 }
 
-/**
- * Delete Wi-Fi credentials & reset
- */
 function clearWifi() {
-    if(!confirm("WLAN-Daten wirklich löschen? Der Controller ist danach nur noch über seinen eigenen Hotspot erreichbar.")) return;
-
-    fetch("/api/clearWifi", { method: "POST" })
-        .then(res => {
-            if(res.ok) {
-                alert("WLAN gelöscht! Der Controller startet jetzt neu.");
-                window.location.href = "/";
-            } else {
-                alert("Fehler beim Löschen.");
-            }
-        });
+    if (!confirm("WLAN-Daten wirklich löschen? Der Controller ist danach nur noch über seinen eigenen Hotspot erreichbar.")) return;
+    fetch("/api/clearWifi", { method: "POST" }).then(res => {
+        if (res.ok) {
+            alert("WLAN gelöscht! Der Controller startet jetzt neu.");
+            window.location.href = "/";
+        } else {
+            alert("Fehler beim Löschen.");
+        }
+    });
 }
-</script>
 
+loadNet();
+setInterval(pollMqtt, 3000);
+</script>
 </body>
 </html>

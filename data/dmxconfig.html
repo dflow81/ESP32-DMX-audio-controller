@@ -1,295 +1,179 @@
-
+<!DOCTYPE html>
+<html lang="de">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lampen &amp; DMX</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
     <script src="/i18n.js"></script>
-    <title>DMX Konfiguration</title>
-
 </head>
 <body>
 
+<nav class="nav" data-page="dmx"></nav>
 
-<!-- NAVIGATION -->
-<div class="nav">
-    <img src="/logo.svg" class="nav-logo" alt="">
-    <a href="/">Home</a>
-    <a href="/wifi">WLAN</a>
-    <a href="/dmxconfig" class="active">DMX</a>
-    <a href="/mh">Moving Head</a>
-    <a href="/lauflicht">Lauflicht</a>
-    <a href="/monitor">Monitor</a>
-    <a href="/update">Update</a>
-</div>
-<div class="box">
-    <h2>Fixtures</h2>
-    <table id="fixtureTable">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Start</th>
-                <th>Bereich (Belegt)</th>
-                <th>Typ</th>
-                <th>Gruppe</th>
-                <th>Aktion</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
-    </table>
+<div class="container">
 
-    <h3 style="margin-top:20px;">Fixture hinzufügen</h3>
-    <input id="newName" placeholder="Name (z.B. Spot 1)">
-    <input id="newStart" type="number" placeholder="Start">
-    <select id="newType"></select>
-    <button class="btn-add" onclick="addFixture()">+ Hinzufügen</button>
-</div>
-
-<div class="box">
-    <h2>Fixture-Typen</h2>
-    <table id="typeTable">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Kanäle</th>
-                <th>Offsets (Dim,R,G,B,W,Pan,Tilt | Gobo,Farbrad,Prisma,Fokus)</th>
-                <th>Aktion</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
-    </table>
-
-    <h3>Neuen Typ hinzufügen</h3>
-    <div style="margin-bottom:8px;">
-        Vorlage: <select id="typeTemplate" onchange="applyTemplate()"></select>
-        <div style="font-size:12px; color:#888; margin-top:4px;">Typische Kanalbelegungen – bitte mit der Anleitung deiner Lampe vergleichen und bei Bedarf anpassen. Offsets zählen ab 0.</div>
+    <div class="page-head">
+        <h1>Lampen &amp; DMX</h1>
+        <p>Welche Lampen an welcher DMX-Adresse hängen und wie ihre Kanäle belegt sind.
+           Änderungen werden erst mit „Speichern“ übernommen.</p>
     </div>
-    <input id="tName" placeholder="Typname">
-    <input id="tChannels" type="number" placeholder="Kanäle">
-    <input id="tDim" type="number" placeholder="Dimmer">
-    <input id="tR" type="number" placeholder="R">
-    <input id="tG" type="number" placeholder="G">
-    <input id="tB" type="number" placeholder="B">
-    <input id="tW" type="number" placeholder="W">
-    <input id="tPan" type="number" placeholder="Pan">
-    <input id="tTilt" type="number" placeholder="Tilt">
-    <input id="tGobo" type="number" placeholder="Gobo">
-    <input id="tColorWheel" type="number" placeholder="Farbrad">
-    <input id="tPrism" type="number" placeholder="Prisma">
-    <input id="tFocus" type="number" placeholder="Fokus">
-    <button onclick="addType()">Typ hinzufügen</button>
-    <p style="font-size:12px; color:#888;">Offsets zählen ab 0 (erster Kanal des Geräts = 0). Leer lassen, wenn das Gerät den Kanal nicht hat.</p>
+
+    <!-- ===================== FIXTURES ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Lampen</h2>
+            <span class="card-sub" id="fxSummary"></span>
+        </div>
+
+        <div class="table-wrap">
+            <table class="fx-table" id="fixtureTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Typ</th>
+                        <th>Startadresse</th>
+                        <th>Kanäle</th>
+                        <th>Gruppe</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div id="fxEmpty" class="hint" style="display:none;">Noch keine Lampen angelegt. Unten den Typ wählen und hinzufügen.</div>
+        <div id="fxIssues" class="issues"></div>
+
+        <div class="section-label">Lampen hinzufügen</div>
+        <div class="form-row">
+            <label class="field">Name
+                <input id="newName" type="text" maxlength="20" placeholder="z. B. PAR">
+            </label>
+            <label class="field">Typ
+                <select id="newType"></select>
+            </label>
+            <label class="field narrow">Startadresse
+                <input id="newStart" type="number" min="1" max="512">
+            </label>
+            <label class="field narrow">Anzahl
+                <input id="newCount" type="number" min="1" max="32" value="1">
+            </label>
+            <button class="btn-add" onclick="addFixtures()">+ Hinzufügen</button>
+        </div>
+        <p class="hint">Mehrere Lampen werden durchnummeriert (PAR 1, PAR 2 …) und bekommen lückenlos
+            aufeinanderfolgende Adressen. Die Reihenfolge der Liste ist auch die Reihenfolge für Lauflicht &amp; Co.
+            – mit ▲ ▼ änderst du sie.</p>
+        <div class="btn-row">
+            <button onclick="autoAddress()">Adressen neu durchnummerieren</button>
+        </div>
+    </section>
+
+    <!-- ===================== DMX MAP ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Adressbelegung</h2>
+            <span class="card-sub">DMX-Kanal 1–512, eine Zeile = 32 Kanäle</span>
+        </div>
+        <div id="dmxMap" class="dmx-map"></div>
+        <div class="map-legend">
+            <span style="--c:#1f232a">frei</span>
+            <span style="--c:hsl(200,55%,45%)">Lampe (Farbe je Lampe)</span>
+            <span style="--c:#ff5252">Überschneidung</span>
+            <span style="--c:#9fa8da">Nebelmaschine</span>
+        </div>
+        <p class="hint">Tippe auf einen belegten Kanal, um die Lampe in der Liste zu finden.</p>
+    </section>
+
+    <!-- ===================== FIXTURE TYPES ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Lampentypen</h2>
+            <span class="card-sub">Kanalbelegung je Gerätemodell</span>
+        </div>
+        <div id="typeList" class="type-list"></div>
+
+        <div class="section-label" id="typeFormTitle">Neuer Lampentyp</div>
+        <div class="form-row">
+            <label class="field">Vorlage
+                <select id="typeTemplate" onchange="applyTemplate()"></select>
+            </label>
+        </div>
+        <div class="form-row">
+            <label class="field">Typname
+                <input id="tName" type="text" maxlength="20" placeholder="z. B. PAR7">
+            </label>
+            <label class="field narrow">Anzahl Kanäle
+                <input id="tChannels" type="number" min="1" max="512" oninput="previewType()">
+            </label>
+        </div>
+        <p class="hint">Trage ein, auf welchem Kanal der Lampe die Funktion liegt – so wie in der Anleitung
+            (1 = erster Kanal). Leer lassen, wenn die Lampe die Funktion nicht hat. Kanäle ohne Funktion
+            (z. B. Strobe, Modus) sendet der Controller mit 0.</p>
+        <div class="ch-grid" id="chFields"></div>
+        <div class="chips" id="typePreview"></div>
+        <div class="btn-row">
+            <button class="btn-add" id="typeSubmit" onclick="submitType()">Typ hinzufügen</button>
+            <button id="typeCancel" onclick="resetTypeForm()" style="display:none;">Abbrechen</button>
+        </div>
+    </section>
+
+    <!-- ===================== FOG ===================== -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Nebelmaschine</h2>
+            <span class="card-sub">wird sofort gespeichert</span>
+        </div>
+        <div class="form-row">
+            <label class="field narrow">DMX-Kanal
+                <input id="fogChannel" type="number" min="0" max="512" onchange="saveFog()">
+            </label>
+            <label class="field narrow">Stärke (0–255)
+                <input id="fogLevel" type="number" min="0" max="255" onchange="saveFog()">
+            </label>
+            <label class="field narrow">Stoß bei Drop (s)
+                <input id="fogDropSec" type="number" min="1" max="30" onchange="saveFog()">
+            </label>
+            <label class="field narrow">Automatisch alle (Min)
+                <input id="fogIntervalMin" type="number" min="0" max="120" onchange="saveFog()">
+            </label>
+            <label class="field narrow">für (s)
+                <input id="fogIntervalSec" type="number" min="1" max="30" onchange="saveFog()">
+            </label>
+        </div>
+        <p class="hint">
+            Kanal 0 = keine Nebelmaschine. Den Kanal nicht für eine Lampe verwenden.
+            „Alle 0 Min“ = kein automatischer Nebel. Ob bei Drops genebelt wird, stellst du auf der Live-Seite ein.
+            Der Nebelkanal wirkt unabhängig von Master und Blackout.
+        </p>
+    </section>
 </div>
 
-<button class="btn-save" onclick="saveConfig()">Konfiguration speichern</button>
-
-<div class="box">
-    <h2>Nebelmaschine</h2>
-    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
-        <label>DMX-Kanal <input id="fogChannel" type="number" min="0" max="512" style="width:80px;" onchange="saveFog()"></label>
-        <label>Stärke (0–255) <input id="fogLevel" type="number" min="0" max="255" style="width:80px;" onchange="saveFog()"></label>
-        <label>Stoß bei Drop <input id="fogDropSec" type="number" min="1" max="30" style="width:60px;" onchange="saveFog()"> s</label>
-    </div>
-    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:10px;">
-        <label>Automatisch alle <input id="fogIntervalMin" type="number" min="0" max="120" style="width:60px;" onchange="saveFog()"> Min</label>
-        <label>für <input id="fogIntervalSec" type="number" min="1" max="30" style="width:60px;" onchange="saveFog()"> s</label>
-    </div>
-    <p style="font-size:12px; color:#888;">
-        Kanal 0 = keine Nebelmaschine. Den Kanal nicht für eine Lampe verwenden.
-        „Alle 0 Min“ = kein automatischer Nebel. Ob bei Drops genebelt wird, stellst du auf der Startseite ein.
-        Der Nebelkanal wirkt unabhängig von Master und Blackout.
-    </p>
-</div>
-
-<div class="box">
-    <h2>Zeitplan</h2>
-    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-        <input type="checkbox" id="scheduleOn" onchange="saveSchedule()"> Licht nur zu bestimmten Zeiten
-    </label>
-    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:10px;">
-        <label>an ab <input id="scheduleStart" type="time" value="18:00" onchange="saveSchedule()"></label>
-        <label>aus ab <input id="scheduleEnd" type="time" value="02:00" onchange="saveSchedule()"></label>
-        <label>beim Einschalten <select id="schedulePreset" onchange="saveSchedule()"></select></label>
-    </div>
-    <p style="font-size:12px; color:#888;">
-        Uhrzeit des Controllers: <b id="scheduleTime">–</b>. Die Zeit kommt aus dem Internet (WLAN nötig);
-        ohne Uhrzeit bleibt das Licht an. Außerhalb der Zeit ist alles dunkel – auf der Startseite lässt es sich
-        mit „Jetzt einschalten“ bis zum nächsten Wechsel überstimmen.
-    </p>
-</div>
-
-<div class="box">
-    <h2>Display</h2>
-    <label>Ausschalten nach
-        <select id="displayOffMin" onchange="saveDisplay()">
-            <option value="0">nie</option>
-            <option value="5">5 Min</option>
-            <option value="15">15 Min</option>
-            <option value="30">30 Min</option>
-            <option value="60">60 Min</option>
-        </select>
-        ohne Musik und Bedienung
-    </label>
-    <p style="font-size:12px; color:#888;">Schützt das OLED vor dem Einbrennen. Nach der halben Zeit wird es gedimmt; Musik, Bedienung oder ein Taster wecken es wieder.</p>
-</div>
-
-<div class="box">
-    <h2>Taster / Fußschalter</h2>
-    <table>
-        <tr><th>GPIO</th><th>Funktion</th></tr>
-        <tr><td>25</td><td>Strobe (halten)</td></tr>
-        <tr><td>26</td><td>Blackout an/aus</td></tr>
-        <tr><td>27</td><td>Nebel (halten)</td></tr>
-        <tr><td>14</td><td>Tap-Tempo</td></tr>
-        <tr><td>13</td><td>Nächstes Preset</td></tr>
-    </table>
-    <p style="font-size:12px; color:#888;">Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). Die Belegung steht in <code>include/buttons.h</code>.</p>
-</div>
-
-<div class="box">
-    <h2>PC-Steuerung (Art-Net / sACN)</h2>
-    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-        <input type="checkbox" id="netInput" onchange="saveNet()"> Steuerung per Art-Net / sACN erlauben
-    </label>
-    <div style="margin-top:10px;">
-        Universum: <input id="netUniverse" type="number" min="1" max="32768" value="1" style="width:90px;" onchange="saveNet()">
-    </div>
-    <p style="font-size:12px; color:#888;">
-        In der Lichtsoftware (z.&nbsp;B. QLC+) einen Art-Net- oder E1.31-Ausgang auf
-        <b id="netIp">diese IP</b> und das gleiche Universum einstellen. Solange Daten kommen,
-        steuert der PC die Lampen (nur Blackout wirkt noch); 3&nbsp;s nach dem letzten Paket
-        übernehmen wieder die Effekte.<br>
-        Universum 1 = Art-Net-Universum 0 bzw. sACN-Universum 1 (wie in QLC+ angezeigt).
-    </p>
+<!-- Unsaved changes -->
+<div class="savebar" id="saveBar">
+    <span class="msg">Ungespeicherte Änderungen</span>
+    <button onclick="discardChanges()">Verwerfen</button>
+    <button class="btn-save" onclick="saveConfig()">Speichern</button>
 </div>
 
 <script>
-let config = { fixtures: [], fixtureTypes: {} };
-let hasErrors = false;
+// Channel functions of a fixture type: JSON key, label, color, template key
+const FUNCS = [
+    ["offsetDimmer",     "Dimmer",  "#ffd54f", "D"],
+    ["offsetR",          "Rot",     "#ff5252", "R"],
+    ["offsetG",          "Grün",    "#69f0ae", "G"],
+    ["offsetB",          "Blau",    "#448aff", "B"],
+    ["offsetW",          "Weiß",    "#eeeeee", "W"],
+    ["offsetPan",        "Pan",     "#b388ff", "Pan"],
+    ["offsetTilt",       "Tilt",    "#b388ff", "Tilt"],
+    ["offsetGobo",       "Gobo",    "#ffab40", "Gobo"],
+    ["offsetColorWheel", "Farbrad", "#ffab40", "Color"],
+    ["offsetPrism",      "Prisma",  "#ffab40", "Prism"],
+    ["offsetFocus",      "Fokus",   "#ffab40", "Focus"],
+];
 
-async function loadConfig() {
-    try {
-        const res = await fetch("/api/getConfig");
-        config = await res.json();
-        renderFixtures();
-        renderTypes();
-        document.getElementById("netInput").checked = !!config.netInput;
-        document.getElementById("netUniverse").value = config.netUniverse || 1;
-        if (config.ip) document.getElementById("netIp").textContent = config.ip;
-        const sch = config.schedule || {};
-        document.getElementById("scheduleOn").checked = !!sch.on;
-        document.getElementById("scheduleStart").value = sch.start || "18:00";
-        document.getElementById("scheduleEnd").value = sch.end || "02:00";
-        document.getElementById("scheduleTime").textContent = sch.time || "noch keine (kein Internet?)";
-        document.getElementById("displayOffMin").value = String(config.displayOffMin ?? 15);
-        loadSchedulePresets(sch.preset || "");
-        const fog = config.fog || {};
-        document.getElementById("fogChannel").value = fog.channel || 0;
-        document.getElementById("fogLevel").value = fog.level ?? 255;
-        document.getElementById("fogDropSec").value = fog.dropSec || 3;
-        document.getElementById("fogIntervalMin").value = fog.intervalMin || 0;
-        document.getElementById("fogIntervalSec").value = fog.intervalSec || 5;
-    } catch (e) { console.error("Ladefehler:", e); }
-}
-
-function renderFixtures() {
-    const tbody = document.querySelector("#fixtureTable tbody");
-    tbody.innerHTML = "";
-    hasErrors = false;
-
-    let highestAddress = 0;
-    let occupiedRanges = [];
-
-    // 1. Compute ranges and check for overlap
-    config.fixtures.forEach((fx, i) => {
-        const def = config.fixtureTypes[fx.type];
-        const channels = def ? parseInt(def.channels) : 1;
-        const start = parseInt(fx.start);
-        const end = start + (channels - 1);
-        
-        if (end > highestAddress) highestAddress = end;
-
-        // Check against all previous ranges
-        let overlap = occupiedRanges.find(r => (start <= r.end && end >= r.start));
-        occupiedRanges.push({ start, end, name: fx.name, index: i });
-
-        const row = document.createElement("tr");
-        if (overlap) {
-            row.className = "error-row";
-            hasErrors = true;
-        }
-
-        row.innerHTML = `
-            <td>
-                <input value="${fx.name}" onchange="editFixture(${i}, 'name', this.value)">
-                ${overlap ? `<span class="error-text">Konflikt mit ${overlap.name}!</span>` : ''}
-            </td>
-            <td><input type="number" value="${fx.start}" onchange="editFixture(${i}, 'start', parseInt(this.value)); renderFixtures();"></td>
-            <td>${start} → ${end} <small>(${channels} Ch)</small></td>
-            <td>
-                <select onchange="editFixture(${i}, 'type', this.value); renderFixtures();">
-                    ${Object.keys(config.fixtureTypes).map(t => `
-                        <option value="${t}" ${fx.type === t ? "selected" : ""}>${t}</option>
-                    `).join("")}
-                </select>
-            </td>
-            <td>
-                <select onchange="editFixture(${i}, 'group', parseInt(this.value))">
-                    ${[0, 1, 2, 3, 4].map(g => `
-                        <option value="${g}" ${(fx.group || 0) === g ? "selected" : ""}>${g === 0 ? "–" : groupName(g)}</option>
-                    `).join("")}
-                </select>
-            </td>
-            <td><button onclick="identify(${i})" title="Lampe blinkt 5 s">Finden</button>
-                <button onclick="deleteFixture(${i})">Löschen</button></td>
-        `;
-        tbody.appendChild(row);
-    });
-
-    document.getElementById("newStart").value = highestAddress + 1;
-    const typeSelect = document.getElementById("newType");
-    typeSelect.innerHTML = Object.keys(config.fixtureTypes).map(t => `<option value="${t}">${t}</option>`).join("");
-}
-
-function renderTypes() {
-    const tbody = document.querySelector("#typeTable tbody");
-    tbody.innerHTML = "";
-    Object.entries(config.fixtureTypes).forEach(([name, def]) => {
-        const row = document.createElement("tr");
-        row.innerHTML = `
-            <td>${name}</td><td>${def.channels}</td>
-            <td>${def.offsetDimmer}, ${def.offsetR}, ${def.offsetG}, ${def.offsetB}, ${def.offsetW}, ${def.offsetPan}, ${def.offsetTilt}
-                | ${fmtOff(def.offsetGobo)}, ${fmtOff(def.offsetColorWheel)}, ${fmtOff(def.offsetPrism)}, ${fmtOff(def.offsetFocus)}</td>
-            <td><button onclick="deleteType('${name}')">Löschen</button></td>
-        `;
-        tbody.appendChild(row);
-    });
-}
-
-function editFixture(i, key, value) { config.fixtures[i][key] = value; }
-
-function addFixture() {
-    const typeEl = document.getElementById("newType");
-    if (!typeEl.value) return alert("Zuerst einen Fixture-Typ erstellen!");
-
-    config.fixtures.push({
-        name: document.getElementById("newName").value || ("Fixture " + (config.fixtures.length + 1)),
-        start: parseInt(document.getElementById("newStart").value) || 1,
-        type: typeEl.value
-    });
-    document.getElementById("newName").value = "";
-    renderFixtures();
-}
-
-function deleteFixture(i) { config.fixtures.splice(i, 1); renderFixtures(); }
-
-// Empty field = channel not present (-1); "0" is a valid offset!
-function readOffset(id) {
-    const v = document.getElementById(id).value.trim();
-    return v === "" ? -1 : parseInt(v);
-}
-
-function fmtOff(v) { return (v === undefined || v < 0) ? "–" : v; }
-
-// Typical layouts (offsets from 0, null = not present)
+// Typical layouts (offsets from 0; missing = not present)
 const TEMPLATES = [
     { label: "RGB, 3 Kanäle (R, G, B)", name: "RGB3", ch: 3, R: 0, G: 1, B: 2 },
     { label: "RGBW, 4 Kanäle (R, G, B, W)", name: "RGBW4", ch: 4, R: 0, G: 1, B: 2, W: 3 },
@@ -297,6 +181,7 @@ const TEMPLATES = [
     { label: "RGB + Dimmer, 4 Kanäle", name: "RGBD4", ch: 4, R: 0, G: 1, B: 2, D: 3 },
     { label: "Dimmer + RGBW, 5 Kanäle", name: "DRGBW5", ch: 5, D: 0, R: 1, G: 2, B: 3, W: 4 },
     { label: "PAR 6 Kanäle (Dimmer, R, G, B, Strobe, Modus)", name: "PAR6", ch: 6, D: 0, R: 1, G: 2, B: 3 },
+    { label: "PAR 7 Kanäle (Dimmer, R, G, B, Strobe, Modus, Speed)", name: "DRGB", ch: 7, D: 0, R: 1, G: 2, B: 3 },
     { label: "PAR 7 Kanäle (Dimmer, R, G, B, W, Strobe, Modus)", name: "PAR7", ch: 7, D: 0, R: 1, G: 2, B: 3, W: 4 },
     { label: "PAR 8 Kanäle (Dimmer, R, G, B, W, Amber, UV, Strobe)", name: "PAR8", ch: 8, D: 0, R: 1, G: 2, B: 3, W: 4 },
     { label: "Moving Head Spot 9 Kanäle (Pan, Tilt, Farbrad, Gobo, Strobe, Dimmer, Speed, Auto, Reset)",
@@ -307,102 +192,479 @@ const TEMPLATES = [
       name: "WASH14", ch: 14, Pan: 0, Tilt: 2, D: 5, R: 7, G: 8, B: 9, W: 10 },
 ];
 
-function fillTemplates() {
-    const sel = document.getElementById("typeTemplate");
-    sel.innerHTML = "";
-    sel.appendChild(new Option("– eigene Belegung –", ""));
-    TEMPLATES.forEach((t, i) => sel.appendChild(new Option(t.label, i)));
-}
+let config = { fixtures: [], fixtureTypes: {}, groups: [], fog: {} };
+let savedSnapshot = "";     // fixtures + types as last loaded/saved (for "unsaved changes")
+let editingType = null;     // name of the type being edited, null = new type
 
-function applyTemplate() {
-    const i = document.getElementById("typeTemplate").value;
-    if (i === "") return;
-    const t = TEMPLATES[i];
-    const set = (id, v) => document.getElementById(id).value = (v === undefined || v === null) ? "" : v;
-    set("tName", t.name); set("tChannels", t.ch);
-    set("tDim", t.D); set("tR", t.R); set("tG", t.G); set("tB", t.B); set("tW", t.W);
-    set("tPan", t.Pan); set("tTilt", t.Tilt);
-    set("tGobo", t.Gobo); set("tColorWheel", t.Color); set("tPrism", t.Prism); set("tFocus", t.Focus);
+// ---------- Helpers ----------
+function el(tag, props, ...children) {
+    const e = document.createElement(tag);
+    Object.assign(e, props || {});
+    children.flat().forEach(c => { if (c != null) e.append(c); });
+    return e;
 }
-
-function identify(i) {
-    // Lamp must be saved (index as on the controller)
-    fetch("/api/identify?id=" + i);
-}
-
-function addType() {
-    const name = document.getElementById("tName").value;
-    if (!name) return;
-    config.fixtureTypes[name] = {
-        channels: parseInt(document.getElementById("tChannels").value) || 1,
-        offsetDimmer: readOffset("tDim"),
-        offsetR: readOffset("tR"),
-        offsetG: readOffset("tG"),
-        offsetB: readOffset("tB"),
-        offsetW: readOffset("tW"),
-        offsetPan: readOffset("tPan"),
-        offsetTilt: readOffset("tTilt"),
-        offsetGobo: readOffset("tGobo"),
-        offsetColorWheel: readOffset("tColorWheel"),
-        offsetPrism: readOffset("tPrism"),
-        offsetFocus: readOffset("tFocus")
-    };
-    renderTypes(); renderFixtures();
-}
-
-function deleteType(name) { delete config.fixtureTypes[name]; renderTypes(); renderFixtures(); }
+const snapshot = () => JSON.stringify({ f: config.fixtures, t: config.fixtureTypes });
+const isDirty = () => snapshot() !== savedSnapshot;
+const fxColor = i => `hsl(${(i * 47 + 200) % 360}, 55%, 45%)`;
+const fogChannel = () => parseInt(document.getElementById("fogChannel").value) || 0;
 
 function groupName(g) {
     const grp = (config.groups || [])[g - 1];
     return (grp && grp.name) ? grp.name : "Gruppe " + g;
 }
 
-function loadSchedulePresets(selected) {
-    fetch("/api/presets").then(r => r.json()).then(list => {
-        const sel = document.getElementById("schedulePreset");
-        sel.innerHTML = "";
-        sel.appendChild(new Option("– keins –", ""));
-        list.forEach(p => sel.appendChild(new Option(p.name, p.name)));
-        sel.value = selected;
+// Name of the function on channel offset o of a type (or null)
+function funcAt(def, o) {
+    const f = FUNCS.find(([key]) => def[key] === o);
+    return f || null;
+}
+
+// ---------- Analysis: ranges, conflicts, warnings ----------
+function analyze() {
+    const cells = Array.from({ length: 512 }, () => []);   // fixture indices per channel
+    const rows = config.fixtures.map((fx, i) => {
+        const def = config.fixtureTypes[fx.type];
+        const ch = def ? def.channels : 1;
+        const start = parseInt(fx.start) || 1;
+        const end = start + ch - 1;
+        for (let c = start; c <= Math.min(end, 512); c++) cells[c - 1].push(i);
+        return { start, end, ch, def, err: false, warn: false };
+    });
+
+    const issues = [];
+    config.fixtures.forEach((fx, i) => {
+        const r = rows[i];
+        if (!r.def) { r.err = true; issues.push(["err", `${fx.name}: Typ „${fx.type}“ fehlt`]); }
+        if (r.end > 512) { r.err = true; issues.push(["err", `${fx.name}: endet bei Kanal ${r.end} (max. 512)`]); }
+    });
+
+    // Overlaps: report each pair once with its channel range
+    const pairs = {};
+    cells.forEach((list, c) => {
+        for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+            const k = list[a] + "-" + list[b];
+            if (!pairs[k]) pairs[k] = { a: list[a], b: list[b], from: c + 1, to: c + 1 };
+            pairs[k].to = c + 1;
+        }
+    });
+    Object.values(pairs).forEach(p => {
+        rows[p.a].err = rows[p.b].err = true;
+        const range = p.from === p.to ? p.from : `${p.from}–${p.to}`;
+        issues.push(["err", `${config.fixtures[p.a].name} und ${config.fixtures[p.b].name} überschneiden sich (Kanal ${range})`]);
+    });
+
+    const fog = fogChannel();
+    if (fog > 0 && cells[fog - 1].length) {
+        cells[fog - 1].forEach(i => rows[i].err = true);
+        issues.push(["err", `Nebelkanal ${fog} liegt in ${config.fixtures[cells[fog - 1][0]].name}`]);
+    }
+
+    const seen = {};
+    config.fixtures.forEach((fx, i) => {
+        if (seen[fx.name] !== undefined) {
+            rows[i].warn = true;
+            issues.push(["warn", `Name „${fx.name}“ kommt mehrfach vor – Moving-Head-Einstellungen werden über den Namen zugeordnet`]);
+        }
+        seen[fx.name] = i;
+    });
+    return { rows, cells, issues };
+}
+
+function nextFreeAddress() {
+    let max = 0;
+    config.fixtures.forEach(fx => {
+        const def = config.fixtureTypes[fx.type];
+        max = Math.max(max, (parseInt(fx.start) || 1) + (def ? def.channels : 1) - 1);
+    });
+    if (max + 1 === fogChannel()) max++;
+    return Math.min(512, max + 1);
+}
+
+// ---------- Rendering ----------
+function renderAll() {
+    const a = analyze();
+    renderFixtures(a);
+    renderMap(a);
+    renderTypes();
+    document.getElementById("saveBar").classList.toggle("show", isDirty());
+}
+
+function renderFixtures(a) {
+    const tbody = document.querySelector("#fixtureTable tbody");
+    tbody.innerHTML = "";
+    const dirty = isDirty();
+    const typeNames = Object.keys(config.fixtureTypes);
+
+    config.fixtures.forEach((fx, i) => {
+        const r = a.rows[i];
+        const tr = el("tr", { className: r.err ? "error-row" : r.warn ? "warn-row" : "" });
+        tr.dataset.i = i;
+
+        const swatch = el("span", { className: "badge" }, String(i + 1));
+        swatch.style.background = fxColor(i);
+        swatch.style.color = "#fff";
+
+        const name = el("input", { type: "text", value: fx.name, maxLength: 20 });
+        name.onchange = () => { fx.name = name.value.trim() || fx.name; renderAll(); };
+
+        const type = el("select");
+        typeNames.forEach(t => type.append(new Option(t, t)));
+        if (!config.fixtureTypes[fx.type]) type.append(new Option(fx.type + " (fehlt)", fx.type));
+        type.value = fx.type;
+        type.onchange = () => { fx.type = type.value; renderAll(); };
+
+        const start = el("input", { type: "number", min: 1, max: 512, value: fx.start });
+        start.onchange = () => { fx.start = Math.max(1, Math.min(512, parseInt(start.value) || 1)); renderAll(); };
+
+        const range = el("td", { className: "range" }, `${r.start}–${r.end} `, el("small", {}, `(${r.ch})`));
+
+        const group = el("select");
+        group.append(new Option("–", 0));
+        for (let g = 1; g <= 4; g++) group.append(new Option(groupName(g), g));
+        group.value = fx.group || 0;
+        group.onchange = () => { fx.group = parseInt(group.value); renderAll(); };
+
+        const up = el("button", { className: "btn-icon", textContent: "▲", title: "nach oben", disabled: i === 0 });
+        up.onclick = () => moveFixture(i, -1);
+        const down = el("button", { className: "btn-icon", textContent: "▼", title: "nach unten",
+                                    disabled: i === config.fixtures.length - 1 });
+        down.onclick = () => moveFixture(i, 1);
+        const find = el("button", { textContent: "Finden", disabled: dirty,
+                                    title: dirty ? "Erst speichern" : "Lampe blinkt 5 s" });
+        find.onclick = () => fetch("/api/identify?id=" + i).then(() => toast("Lampe blinkt 5 s"));
+        const dup = el("button", { textContent: "Kopie", title: "Duplizieren" });
+        dup.onclick = () => duplicateFixture(i);
+        const del = el("button", { className: "btn-icon btn-danger", textContent: "✕", title: "Löschen" });
+        del.onclick = () => { config.fixtures.splice(i, 1); renderAll(); };
+
+        tr.append(el("td", {}, swatch), el("td", {}, name), el("td", {}, type), el("td", {}, start), range,
+                  el("td", {}, group), el("td", { className: "actions" }, up, down, find, dup, del));
+        tbody.append(tr);
+    });
+
+    document.getElementById("fxEmpty").style.display = config.fixtures.length ? "none" : "";
+
+    const box = document.getElementById("fxIssues");
+    box.innerHTML = "";
+    a.issues.forEach(([level, text]) => box.append(el("div", { className: "issue" + (level === "warn" ? " warn" : "") }, text)));
+
+    // Summary + defaults for "add"
+    const used = a.cells.filter(c => c.length).length;
+    document.getElementById("fxSummary").replaceChildren(
+        el("b", {}, String(config.fixtures.length)), " ", "Lampen", " · ",
+        el("b", {}, String(used)), " ", "von 512 Kanälen belegt");
+
+    const typeSel = document.getElementById("newType");
+    const prevType = typeSel.value;
+    typeSel.replaceChildren(...typeNames.map(t => new Option(t, t)));
+    if (typeNames.includes(prevType)) typeSel.value = prevType;
+    document.getElementById("newStart").value = nextFreeAddress();
+}
+
+function renderMap(a) {
+    const map = document.getElementById("dmxMap");
+    const fog = fogChannel();
+    const cellsEl = [];
+    for (let c = 0; c < 512; c++) {
+        const list = a.cells[c];
+        const d = document.createElement("div");
+        if (list.length) {
+            const i = list[0];
+            const r = a.rows[i];
+            d.className = "used" + (list.length > 1 ? " conflict" : "") + (c + 1 === r.start ? " first" : "");
+            d.style.background = fxColor(i);
+            const f = r.def ? funcAt(r.def, c + 1 - r.start) : null;
+            d.title = `Kanal ${c + 1}: ${list.map(k => config.fixtures[k].name).join(" + ")}` + (f ? ` – ${f[1]}` : "");
+            d.onclick = () => highlightRow(i);
+        } else {
+            d.title = `Kanal ${c + 1}: frei`;
+        }
+        if (c + 1 === fog) {
+            d.classList.add("fog");
+            if (list.length) d.classList.add("conflict");
+            d.title = `Kanal ${c + 1}: Nebelmaschine`;
+        }
+        cellsEl.push(d);
+    }
+    map.replaceChildren(...cellsEl);
+}
+
+function highlightRow(i) {
+    const tr = document.querySelector(`#fixtureTable tr[data-i="${i}"]`);
+    if (!tr) return;
+    tr.scrollIntoView({ behavior: "smooth", block: "center" });
+    tr.classList.remove("flash");
+    void tr.offsetWidth;            // restart the animation
+    tr.classList.add("flash");
+}
+
+function chipsFor(def) {
+    const chips = [];
+    for (let o = 0; o < Math.min(def.channels, 64); o++) {
+        const f = funcAt(def, o);
+        const chip = el("span", { className: "chip" + (f ? "" : " none") }, el("b", {}, String(o + 1)), f ? f[1] : "–");
+        if (f) chip.style.setProperty("--c", f[2]);
+        chips.push(chip);
+    }
+    if (def.channels > 64) chips.push(el("span", { className: "chip none" }, "…"));
+    return chips;
+}
+
+function renderTypes() {
+    const box = document.getElementById("typeList");
+    box.innerHTML = "";
+    Object.entries(config.fixtureTypes).forEach(([name, def]) => {
+        const users = config.fixtures.filter(f => f.type === name).length;
+        const edit = el("button", { textContent: "Bearbeiten" });
+        edit.onclick = () => editType(name);
+        const del = el("button", { className: "btn-danger", textContent: "✕", title: "Löschen" });
+        del.onclick = () => deleteType(name);
+        const usage = el("span", { className: "badge" + (users ? " accent" : "") });
+        usage.append(String(users), " ", users === 1 ? "Lampe" : "Lampen");
+        const card = el("div", { className: "type-card" + (name === editingType ? " editing" : "") },
+            el("div", { className: "type-head" },
+                el("span", { className: "type-name" }, name),
+                el("span", { className: "badge" }, String(def.channels), " ", "Kan."),
+                usage, edit, del),
+            el("div", { className: "chips" }, chipsFor(def)));
+        box.append(card);
+    });
+    if (!Object.keys(config.fixtureTypes).length) box.append(el("div", { className: "hint" }, "Noch keine Typen angelegt."));
+}
+
+// ---------- Fixtures ----------
+function addFixtures() {
+    const type = document.getElementById("newType").value;
+    const def = config.fixtureTypes[type];
+    if (!def) return alert("Zuerst einen Lampentyp anlegen.");
+    const count = Math.max(1, Math.min(32, parseInt(document.getElementById("newCount").value) || 1));
+    let start = Math.max(1, parseInt(document.getElementById("newStart").value) || 1);
+    const base = document.getElementById("newName").value.trim() || type;
+
+    if (start + count * def.channels - 1 > 512) return alert("So viele Lampen passen nicht mehr bis Kanal 512.");
+
+    // Continue existing numbering ("PAR 3" exists → next is "PAR 4")
+    let n = 0;
+    const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " (\\d+)$");
+    config.fixtures.forEach(f => { const m = f.name.match(re); if (m) n = Math.max(n, parseInt(m[1])); });
+    const numbered = count > 1 || n > 0 || config.fixtures.some(f => f.name === base);
+
+    for (let k = 0; k < count; k++) {
+        if (start === fogChannel()) start++;
+        config.fixtures.push({
+            name: numbered ? `${base} ${n + k + 1}` : base,
+            start, type, group: 0
+        });
+        start += def.channels;
+    }
+    document.getElementById("newName").value = "";
+    document.getElementById("newCount").value = 1;
+    renderAll();
+}
+
+function moveFixture(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= config.fixtures.length) return;
+    [config.fixtures[i], config.fixtures[j]] = [config.fixtures[j], config.fixtures[i]];
+    renderAll();
+    highlightRow(j);
+}
+
+function duplicateFixture(i) {
+    const src = config.fixtures[i];
+    const m = src.name.match(/^(.*?)(\d+)$/);
+    let name = m ? m[1] + (parseInt(m[2]) + 1) : src.name + " 2";
+    while (config.fixtures.some(f => f.name === name)) {
+        const k = name.match(/^(.*?)(\d+)$/);
+        name = k ? k[1] + (parseInt(k[2]) + 1) : name + " 2";
+    }
+    config.fixtures.splice(i + 1, 0, { name, start: nextFreeAddress(), type: src.type, group: src.group || 0 });
+    renderAll();
+    highlightRow(i + 1);
+}
+
+function autoAddress() {
+    if (!config.fixtures.length) return;
+    if (!confirm("Alle Startadressen in der Reihenfolge der Liste lückenlos ab Kanal 1 neu vergeben? " +
+                 "Die Adressen an den Lampen musst du danach entsprechend einstellen.")) return;
+    let addr = 1;
+    config.fixtures.forEach(fx => {
+        if (addr === fogChannel()) addr++;
+        fx.start = addr;
+        const def = config.fixtureTypes[fx.type];
+        addr += def ? def.channels : 1;
+    });
+    renderAll();
+}
+
+// ---------- Types ----------
+function buildChannelFields() {
+    const box = document.getElementById("chFields");
+    FUNCS.forEach(([key, label, color]) => {
+        const input = el("input", { type: "number", min: 1, max: 512, id: "f_" + key, placeholder: "–" });
+        input.oninput = previewType;
+        const lbl = el("label", { className: "field" }, label, input);
+        lbl.style.borderLeft = `3px solid ${color}`;
+        lbl.style.paddingLeft = "6px";
+        box.append(lbl);
     });
 }
 
-function saveSchedule() {
-    const on = document.getElementById("scheduleOn").checked ? 1 : 0;
-    const v = id => encodeURIComponent(document.getElementById(id).value);
-    fetch(`/api/settings?scheduleOn=${on}&scheduleStart=${v("scheduleStart")}&scheduleEnd=${v("scheduleEnd")}&schedulePreset=${v("schedulePreset")}`);
-}
-
-function saveDisplay() {
-    fetch("/api/settings?displayOffMin=" + document.getElementById("displayOffMin").value);
-}
-
-function saveFog() {
-    const v = id => parseInt(document.getElementById(id).value) || 0;
-    fetch(`/api/settings?fogChannel=${v("fogChannel")}&fogLevel=${v("fogLevel")}` +
-          `&fogDropSec=${v("fogDropSec")}&fogIntervalMin=${v("fogIntervalMin")}&fogIntervalSec=${v("fogIntervalSec")}`);
-}
-
-function saveNet() {
-    const on = document.getElementById("netInput").checked ? 1 : 0;
-    const uni = parseInt(document.getElementById("netUniverse").value) || 1;
-    fetch(`/api/settings?netInput=${on}&netUniverse=${uni}`);
-}
-
-async function saveConfig() {
-    const res = await fetch("/api/saveConfig", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(config)
+function readTypeForm() {
+    const def = { channels: Math.max(1, Math.min(512, parseInt(document.getElementById("tChannels").value) || 1)) };
+    FUNCS.forEach(([key]) => {
+        const v = document.getElementById("f_" + key).value.trim();
+        def[key] = v === "" ? -1 : parseInt(v) - 1;
     });
-    if (res.ok) {
-        alert("Konfiguration LIVE übernommen!");
-        // Optional: reload the page to get a clean state
-         location.reload(); 
+    return def;
+}
+
+function previewType() {
+    const def = readTypeForm();
+    const box = document.getElementById("typePreview");
+    box.replaceChildren(...(document.getElementById("tChannels").value ? chipsFor(def) : []));
+}
+
+function fillTypeForm(name, def) {
+    document.getElementById("tName").value = name;
+    document.getElementById("tChannels").value = def.channels;
+    FUNCS.forEach(([key]) => {
+        const o = def[key];
+        document.getElementById("f_" + key).value = (o === undefined || o < 0) ? "" : o + 1;
+    });
+    previewType();
+}
+
+function fillTemplates() {
+    const sel = document.getElementById("typeTemplate");
+    sel.innerHTML = "";
+    sel.append(new Option("– eigene Belegung –", ""));
+    TEMPLATES.forEach((t, i) => sel.append(new Option(t.label, i)));
+}
+
+function applyTemplate() {
+    const i = document.getElementById("typeTemplate").value;
+    if (i === "") return;
+    const t = TEMPLATES[i];
+    const def = { channels: t.ch };
+    FUNCS.forEach(([key, , , tk]) => def[key] = t[tk] === undefined ? -1 : t[tk]);
+    fillTypeForm(editingType || t.name, def);
+}
+
+function editType(name) {
+    editingType = name;
+    fillTypeForm(name, config.fixtureTypes[name]);
+    document.getElementById("typeTemplate").value = "";
+    document.getElementById("typeFormTitle").textContent = "Lampentyp bearbeiten";
+    document.getElementById("typeSubmit").textContent = "Änderung übernehmen";
+    document.getElementById("typeCancel").style.display = "";
+    renderTypes();
+    document.getElementById("typeFormTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function resetTypeForm() {
+    editingType = null;
+    fillTypeForm("", { channels: "" });
+    document.getElementById("tChannels").value = "";
+    document.getElementById("typePreview").innerHTML = "";
+    document.getElementById("typeTemplate").value = "";
+    document.getElementById("typeFormTitle").textContent = "Neuer Lampentyp";
+    document.getElementById("typeSubmit").textContent = "Typ hinzufügen";
+    document.getElementById("typeCancel").style.display = "none";
+    renderTypes();
+}
+
+function submitType() {
+    const name = document.getElementById("tName").value.trim();
+    if (!name) return alert("Bitte einen Typnamen eingeben.");
+    if (!document.getElementById("tChannels").value) return alert("Bitte die Anzahl der Kanäle eingeben.");
+    const def = readTypeForm();
+
+    const bad = FUNCS.find(([key]) => def[key] >= def.channels || def[key] < -1);
+    if (bad) return alert(`${bad[1]}: Kanal muss zwischen 1 und ${def.channels} liegen.`);
+    const used = {};
+    for (const [key, label] of FUNCS) {
+        if (def[key] < 0) continue;
+        if (used[def[key]]) return alert(`Kanal ${def[key] + 1} ist doppelt belegt (${used[def[key]]} und ${label}).`);
+        used[def[key]] = label;
+    }
+
+    if (name !== editingType && config.fixtureTypes[name] &&
+        !confirm(`Den Typ „${name}“ gibt es schon. Überschreiben?`)) return;
+
+    if (editingType && name !== editingType) {        // renamed → move the lamps along
+        delete config.fixtureTypes[editingType];
+        config.fixtures.forEach(f => { if (f.type === editingType) f.type = name; });
+    }
+    config.fixtureTypes[name] = def;
+    resetTypeForm();
+    renderAll();
+    toast("Typ übernommen – zum Übernehmen speichern");
+}
+
+function deleteType(name) {
+    const users = config.fixtures.filter(f => f.type === name).length;
+    if (users) return alert(`Der Typ „${name}“ wird noch von ${users} Lampe(n) benutzt.`);
+    delete config.fixtureTypes[name];
+    if (editingType === name) resetTypeForm();
+    renderAll();
+}
+
+// ---------- Load / save ----------
+async function loadConfig() {
+    try {
+        const res = await fetch("/api/getConfig");
+        config = await res.json();
+        config.fixtures = (config.fixtures || []).map(f => ({ name: f.name, start: f.start, type: f.type, group: f.group || 0 }));
+        config.fixtureTypes = config.fixtureTypes || {};
+        savedSnapshot = snapshot();
+        const fog = config.fog || {};
+        document.getElementById("fogChannel").value = fog.channel || 0;
+        document.getElementById("fogLevel").value = fog.level ?? 255;
+        document.getElementById("fogDropSec").value = fog.dropSec || 3;
+        document.getElementById("fogIntervalMin").value = fog.intervalMin || 0;
+        document.getElementById("fogIntervalSec").value = fog.intervalSec || 5;
+        renderAll();
+    } catch (e) {
+        console.error("Ladefehler:", e);
+        toast("Konfiguration konnte nicht geladen werden", true);
     }
 }
 
+async function saveConfig() {
+    const a = analyze();
+    if (a.issues.some(([lvl]) => lvl === "err") &&
+        !confirm("Es gibt Fehler in der Adressbelegung (rot markiert). Trotzdem speichern?")) return;
+    const res = await fetch("/api/saveConfig", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fixtures: config.fixtures, fixtureTypes: config.fixtureTypes })
+    }).catch(() => null);
+    if (!res || !res.ok) return toast("Fehler beim Speichern.", true);
+    toast("Gespeichert und übernommen");
+    await loadConfig();
+}
 
+function discardChanges() {
+    if (!confirm("Alle ungespeicherten Änderungen verwerfen?")) return;
+    resetTypeForm();
+    loadConfig();
+}
+
+window.addEventListener("beforeunload", e => {
+    if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
+});
+
+// Fog: saved immediately (independent of the fixture list)
+function saveFog() {
+    const v = id => parseInt(document.getElementById(id).value) || 0;
+    fetch(`/api/settings?fogChannel=${v("fogChannel")}&fogLevel=${v("fogLevel")}` +
+          `&fogDropSec=${v("fogDropSec")}&fogIntervalMin=${v("fogIntervalMin")}&fogIntervalSec=${v("fogIntervalSec")}`)
+        .then(r => toast(r.ok ? "Gespeichert" : "Fehler beim Speichern.", !r.ok));
+    renderAll();
+}
+
+buildChannelFields();
 fillTemplates();
 loadConfig();
 </script>

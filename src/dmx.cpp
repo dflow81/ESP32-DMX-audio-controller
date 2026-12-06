@@ -317,7 +317,6 @@ void updateDMX() {
 
     for (int i = 0; i < total; i++) {
         uint8_t v = i < state.numChannels ? state.dmx[i] : 0;
-        if (v == 0 && i < state.numChannels) v = state.dmxPreview[i];
 
         // IMPORTANT: apply the master only to brightness, NOT to pan/tilt
         bool dimmable = isDimmableChannel(i);

@@ -129,11 +129,19 @@ The display is powered with 3.3 V.
 - **PlatformIO over Wi‑Fi:** select the `esp32dev_ota` environment and run **Upload**.
 - Settings are stored in NVS and survive updates.
 
-> **Security:** The default passwords are in [`include/ota.h`](include/ota.h)
-> (update, with the matching `--auth=` in `platformio.ini`) and [`include/wifi.h`](include/wifi.h)
-> (hotspot). Please change them – and keep in mind that they are readable by anyone in a public repo.
-> A separate password for operation can be set on the **WLAN** page.
-> **Forgot the password?** Hold the tap button (GPIO 14) while powering on.
+> **Security:** The update login (`dmxupdate`) and hotspot password (`12345678`) are only
+> factory defaults and are public in the source code. Set your own on the **WLAN** page under
+> **Update and hotspot password**. For Wi-Fi uploads from PlatformIO, put the new update password
+> into a file `platformio_local.ini` (not committed to the repo):
+> ```ini
+> [env:esp32dev_ota]
+> upload_flags = --auth=YOUR_PASSWORD
+> ```
+> Password protection for operation can also be enabled there.
+> Foreign web pages cannot control the controller: API calls need the header `X-DMX`, which only
+> its own pages send (your own scripts e.g. with `curl -H "X-DMX: 1" …`).
+> **Forgot the password?** Hold the tap button (GPIO 14) while powering on – this turns password
+> protection off and resets the update and hotspot passwords to the factory defaults.
 
 ---
 

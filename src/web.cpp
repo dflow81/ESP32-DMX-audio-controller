@@ -43,6 +43,9 @@ void handleAutoSave() {
 // On errors it responds directly and also returns nullptr.
 const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len,
                                size_t index, size_t total) {
+    // Body handlers run before the middleware → check login and header here
+    // (the middleware then answers 401/403 once the body is complete)
+    if (!loginOk(req) || !apiHeaderOk(req)) return nullptr;
     if (total == 0 || total > MAX_CONFIG_BODY) {
         if (index == 0) req->send(413, "text/plain", "Body zu groß");
         return nullptr;
@@ -55,14 +58,6 @@ const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len,
     memcpy((uint8_t*)req->_tempObject + index, data, len);
     if (index + len < total) return nullptr; // Wait for more chunks
     return (const char*)req->_tempObject;
-}
-
-void hexToRGB(String hex, uint8_t &r, uint8_t &g, uint8_t &b) {
-    if (hex.startsWith("#")) hex = hex.substring(1);
-    long number = strtol(hex.c_str(), NULL, 16);
-    r = (number >> 16) & 0xFF;
-    g = (number >> 8) & 0xFF;
-    b = number & 0xFF;
 }
 
 String buildStatusJson(bool beat) {
@@ -141,9 +136,20 @@ void presetToJson(JsonArray arr, int id, const Preset &p) {
     o["energy"] = p.energy;
 }
 
+bool apiHeaderOk(AsyncWebServerRequest *req) {
+    return req->hasHeader(API_HEADER);
+}
+
+bool loginOk(AsyncWebServerRequest *req) {
+    return !authActive() || req->authenticate(state.authUser.c_str(), state.authPass.c_str());
+}
+
+bool adminLoginOk(AsyncWebServerRequest *req) {
+    return authActive() ? loginOk(req) : req->authenticate(OTA_USER, otaPassword());
+}
+
 bool adminAuthorized(AsyncWebServerRequest *req) {
-    if (authActive()) return true;   // already checked by the middleware
-    if (req->authenticate(OTA_USER, OTA_PASSWORD)) return true;
+    if (adminLoginOk(req)) return true;
     req->requestAuthentication();
     return false;
 }
@@ -159,12 +165,25 @@ void setupWeb() {
         next();
     });
 
+    // CSRF protection: API calls only with the header set by our own pages.
+    // Exception: the backup download is a plain link (and a foreign page can't read it).
+    server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
+        const String &url = req->url();
+        bool api = url.startsWith("/api/") || (url == "/update" && req->method() == HTTP_POST);
+        if (api && url != "/api/backup" && !apiHeaderOk(req)) {
+            req->send(403, "text/plain", "Fehlender Header " API_HEADER);
+            return;
+        }
+        next();
+    });
+
     // --- Static files (local on the ESP32) ---
     server.serveStatic("/moving_head.html", LittleFS, "/moving_head.html");
     server.serveStatic("/nipplejs.min.js", LittleFS, "/nipplejs.min.js");
     server.serveStatic("/style.css", LittleFS, "/style.css");
     server.serveStatic("/index.js", LittleFS, "/index.js");
     server.serveStatic("/i18n.js", LittleFS, "/i18n.js");
+    server.serveStatic("/app.js", LittleFS, "/app.js");
     server.serveStatic("/logo.svg", LittleFS, "/logo.svg");
 
     // API: live status (incl. audio data for the UI)

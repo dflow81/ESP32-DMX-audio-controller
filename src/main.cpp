@@ -381,10 +381,13 @@ void setup() {
     // Escape hatch: tap button held at power-on → password protection off
     pinMode(BTN_TAP_PIN, INPUT_PULLUP);
     delay(20);
-    if (digitalRead(BTN_TAP_PIN) == LOW && state.authOn) {
+    if (digitalRead(BTN_TAP_PIN) == LOW &&
+        (state.authOn || state.otaPass.length() || state.apPass.length())) {
         state.authOn = false;
+        state.otaPass = "";   // update and hotspot back to the factory passwords
+        state.apPass = "";
         saveConfig();
-        Serial.println("Passwortschutz per Tap-Taster abgeschaltet");
+        Serial.println("Passwortschutz per Tap-Taster abgeschaltet, Passwörter zurückgesetzt");
     }
 
     setupDisplay(); // shows "starting …" while Wi-Fi connects (language from the config)

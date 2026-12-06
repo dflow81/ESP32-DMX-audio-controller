@@ -144,7 +144,6 @@ struct ControllerState {
 
     // DMX & fixtures
     uint8_t dmx[512];
-    uint8_t dmxPreview[512];
     bool dimmable[512];          // Precomputed: channel is dimmed by the master
     int numChannels = 0;
     volatile bool otaActive = false; // OTA update/restore running → stop writing to flash
@@ -260,6 +259,11 @@ struct ControllerState {
     bool    authOn = false;
     String  authUser = "admin";
     String  authPass = "";
+
+    // Own passwords for update/backup (+ PlatformIO OTA) and the hotspot.
+    // Empty = factory default from ota.h / wifi.h (not in the backup)
+    String  otaPass = "";
+    String  apPass = "";
 
     // MQTT / Home Assistant
     bool    mqttOn = false;
@@ -389,6 +393,10 @@ void scheduleRestart(unsigned long delayMs);
 
 // Is password protection really active? (enabled AND a password set – otherwise no lock-out)
 inline bool authActive() { return state.authOn && state.authPass.length() >= 4; }
+
+// Effective update and hotspot passwords (own one or factory default)
+const char* otaPassword();
+const char* apPassword();
 
 // Tap tempo: register a tap (web UI or button), returns the BPM
 int registerTap();

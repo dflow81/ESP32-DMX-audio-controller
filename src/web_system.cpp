@@ -168,10 +168,10 @@ void registerSystemRoutes() {
     server.on("/api/restore", HTTP_POST,
         [](AsyncWebServerRequest *req){
             // Without login the body was ignored → request authentication
-            if (!authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD)) req->requestAuthentication();
+            if (!adminLoginOk(req)) req->requestAuthentication();
         }, NULL,
         [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total){
-            if (!authActive() && !req->authenticate(OTA_USER, OTA_PASSWORD)) return;
+            if (!adminLoginOk(req)) return;
             const char *body = collectBody(req, data, len, index, total);
             if (!body) return;
 

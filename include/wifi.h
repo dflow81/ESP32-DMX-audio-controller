@@ -1,9 +1,10 @@
 #pragma once
 
 // Hotspot if no Wi-Fi is configured or reachable.
-// The password must have at least 8 characters – please change it!
+// AP_DEFAULT_PASSWORD is only the factory default – change it on the Wi-Fi page
+// ("Hotspot-Passwort", 8–63 characters).
 #define AP_SSID     "DMX-Controller"
-#define AP_PASSWORD "12345678"
+#define AP_DEFAULT_PASSWORD "12345678"
 
 // Connects to the saved Wi-Fi, otherwise hotspot
 void setupWiFi();

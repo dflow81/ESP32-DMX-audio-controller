@@ -16,7 +16,7 @@ static unsigned long lostSince = 0;
 static void startAP() {
     // With saved Wi-Fi: AP+STA so it can keep connecting in the background
     WiFi.mode(state.wifi_ssid.length() > 0 ? WIFI_AP_STA : WIFI_AP);
-    WiFi.softAP(AP_SSID, AP_PASSWORD);
+    WiFi.softAP(AP_SSID, apPassword());
     apActive = true;
 
     Serial.print("Hotspot aktiv: ");

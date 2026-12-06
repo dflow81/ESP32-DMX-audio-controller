@@ -55,7 +55,7 @@ window.onload = () => {
     loadCues();
     setupHoldButton("fogBtn", "/api/fog", () => {
         if (fogConfigured) return true;
-        alert("Noch keine Nebelmaschine eingerichtet.\nDen DMX-Kanal stellst du unter DMX → Nebelmaschine ein.");
+        alert("Noch keine Nebelmaschine eingerichtet.\nDen DMX-Kanal stellst du unter Lampen → Nebelmaschine ein.");
         return false;
     });
     drawCircle();
@@ -139,7 +139,7 @@ function loadConfig() {
                 document.getElementById("autoShow").checked = data.autoShow;
                 document.getElementById("showBeats").value = String(data.showBeats);
             }
-            if(data.audioThreshold) {
+            if(data.audioThreshold !== undefined) {
                 document.getElementById("threshold").value = data.audioThreshold;
                 document.getElementById("thresholdVal").textContent = data.audioThreshold;
             }
@@ -346,7 +346,7 @@ function buildStage(cfg) {
         el.onclick = () => fetch("/api/identify?id=" + index);
         stageItems.push({ base: fx.start - 1, def, lamp, dot });
     });
-    if (!stageItems.length) box.innerHTML = "<div class='preset-hint'>Noch keine Lampen angelegt (DMX-Config).</div>";
+    if (!stageItems.length) box.innerHTML = "<div class='preset-hint'>Noch keine Lampen angelegt (Seite Lampen).</div>";
 }
 
 function drawStage(data) {
@@ -735,10 +735,23 @@ function setTimer() {
     fetch("/api/setTimer?ms=" + t);
 }
 
+// Effect library grouped by kind; custom chases get their own group
+const EFFECT_GROUPS = [
+    ["Farbe & Stimmung", ["static", "fade", "rainbow", "dualwave", "pulse", "aurora", "ocean", "sunset", "fire", "candle"]],
+    ["Lauflicht", ["chase", "bounce"]],
+    ["Musik", ["disco", "disco2", "lightorgan", "pump", "snareflash", "basswave"]],
+    ["Strobe & Weiß", ["strobe", "fullstrobe", "randomstrobe", "sparkle", "dimmerwave", "dimmerchase", "dimmerbounce"]],
+];
+
 function buildEffectButtons() {
     const container = document.getElementById("effectButtons");
-    container.innerHTML = effects.map(e => 
-        `<button id="btn-${e}" class="effect-btn" onclick="setEffect('${e}')">${esc(effectLabel(e))}</button>`
+    const btn = e => `<button id="btn-${e}" class="effect-btn" onclick="setEffect('${e}')">${esc(effectLabel(e))}</button>`;
+    const groups = EFFECT_GROUPS.map(([title, list]) => [title, list.filter(e => effects.includes(e))]);
+    const listed = groups.flatMap(g => g[1]);
+    const own = effects.filter(e => !listed.includes(e));   // custom chases user1…user4
+    if (own.length) groups.push(["Eigene Lauflichter", own]);
+    container.innerHTML = groups.filter(g => g[1].length).map(([title, list]) =>
+        `<div class="fx-cat">${esc(title)}</div><div class="fx-grid">${list.map(btn).join("")}</div>`
     ).join("");
 }
 
