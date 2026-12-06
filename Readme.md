@@ -17,13 +17,13 @@ Ideal für Partys, Partyräume, kleine Bühnen und Installationen.
 
 ## 📸 Screenshots
 
-| Startseite | DMX‑Konfiguration |
+| Live | Lampen & DMX |
 |---|---|
-| ![Startseite](screenshots/Screenshot%202026-10-18%20at%2012-58-42%20ESP32%20DMX%20Controller.png) | ![DMX-Konfiguration](screenshots/Screenshot%202026-10-18%20at%2012-59-18%20DMX%20Konfiguration.png) |
+| ![Live](screenshots/live.png) | ![Lampen & DMX](screenshots/lampen.png) |
 | **Moving Head** | **Lauflicht‑Editor** |
-| ![Moving Head](screenshots/Screenshot%202026-10-18%20at%2012-59-32%20MH%20Control%20Center.png) | ![Lauflicht-Editor](screenshots/Screenshot%202026-10-18%20at%2012-59-45%20Lauflicht-Editor.png) |
-| **DMX‑Monitor** | **WLAN & Netzwerk** |
-| ![DMX-Monitor](screenshots/Screenshot%202026-10-18%20at%2013-00-01%20DMX%20Monitor.png) | ![WLAN](screenshots/Screenshot%202026-10-18%20at%2012-59-02%20WLAN%20Konfiguration.png) |
+| ![Moving Head](screenshots/movinghead.png) | ![Lauflicht-Editor](screenshots/lauflicht.png) |
+| **DMX‑Monitor** | **System** |
+| ![DMX-Monitor](screenshots/monitor.png) | ![System](screenshots/system.png) |
 
 ---
 

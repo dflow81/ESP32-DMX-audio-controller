@@ -17,13 +17,13 @@ Great for parties, party rooms, small stages and installations.
 
 ## 📸 Screenshots
 
-| Home | DMX configuration |
+| Live | Lamps & DMX |
 |---|---|
-| ![Home](screenshots/Screenshot%202026-10-18%20at%2012-58-42%20ESP32%20DMX%20Controller.png) | ![DMX configuration](screenshots/Screenshot%202026-10-18%20at%2012-59-18%20DMX%20Konfiguration.png) |
+| ![Live](screenshots/live.png) | ![Lamps & DMX](screenshots/lampen.png) |
 | **Moving head** | **Chase editor** |
-| ![Moving head](screenshots/Screenshot%202026-10-18%20at%2012-59-32%20MH%20Control%20Center.png) | ![Chase editor](screenshots/Screenshot%202026-10-18%20at%2012-59-45%20Lauflicht-Editor.png) |
-| **DMX monitor** | **Wi‑Fi & network** |
-| ![DMX monitor](screenshots/Screenshot%202026-10-18%20at%2013-00-01%20DMX%20Monitor.png) | ![Wi-Fi](screenshots/Screenshot%202026-10-18%20at%2012-59-02%20WLAN%20Konfiguration.png) |
+| ![Moving head](screenshots/movinghead.png) | ![Chase editor](screenshots/lauflicht.png) |
+| **DMX monitor** | **System** |
+| ![DMX monitor](screenshots/monitor.png) | ![System](screenshots/system.png) |
 
 The screenshots show the German interface; switch to English with **DE | EN** in the menu bar.
 
