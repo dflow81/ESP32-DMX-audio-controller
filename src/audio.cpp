@@ -49,22 +49,29 @@ unsigned long nextClockBeat = 0;   // Internal beat clock for tap tempo
 
 // ------------------------------------------------------------
 // Drop detection
-// Typical drop: groove running → breakdown without kick → first strong kick.
-// Second path: sudden strong energy jump.
+// Typical drop: groove running → breakdown without kick → kick comes back strong.
+// Techno often has several in a row (short breaks every few bars, or
+// break → one bar of kick → break → drop), so after a real breakdown only a
+// short debounce applies. Second path: sudden strong energy jump without a break.
 // ------------------------------------------------------------
 #define DROP_BREAK_MIN_MS    1500   // No kick may come for this long for it to count as a breakdown
 #define DROP_BREAK_MAX_MS   30000   // Longer pauses = music was off, no drop
-#define DROP_MIN_GROOVE_KICKS   8   // This many consecutive kicks must have run before the breakdown
-#define DROP_KICK_STRENGTH    0.7   // Kick after the breakdown must have >= 70% of a normal kick
+#define DROP_MIN_GROOVE_KICKS   8   // A groove of this many consecutive kicks …
+#define DROP_GROOVE_MEMORY_MS 60000 // … must have run within this time before the break
+#define DROP_ARM_KICKS          4   // The drop may come on one of the first kicks after the break
+                                    // (filtered kick that opens up)
+#define DROP_KICK_STRENGTH    0.7   // Drop kick must have >= 70% of a normal kick
 #define DROP_ENERGY_RATIO     2.0   // Short/long energy jump for the second detection path
-#define DROP_LOCKOUT_MS      8000   // Minimum interval between two drops
+#define DROP_LOCKOUT_MS      2000   // After a breakdown: only debounce
+#define DROP_ENERGY_LOCKOUT_MS 8000 // Energy path: rarer and more prone to false alarms
 
 unsigned long lastDrop = 0;
-int    grooveKicks = 0;       // Consecutive kicks (gap < DROP_BREAK_MIN_MS)
-int    grooveBeforeBreak = 0; // Groove length before the current breakdown
-double kickAvg = 0;           // Average strength of a normal kick
-double energyShort = 0;       // Energy of the last ~100 ms
-double energyLong = 0;        // Energy of the last ~2-3 s
+int    grooveKicks = 0;          // Consecutive kicks (gap < DROP_BREAK_MIN_MS)
+unsigned long grooveSeenMs = 0;  // Last kick while a groove of >= DROP_MIN_GROOVE_KICKS was running
+int    armedKicks = 0;           // > 0: breakdown happened, drop expected on one of the next kicks
+double kickAvg = 0;              // Average strength of a normal kick
+double energyShort = 0;          // Energy of the last ~100 ms
+double energyLong = 0;           // Energy of the last ~2-3 s
 
 // ------------------------------------------------------------
 // Helper functions
@@ -76,15 +83,33 @@ double bandEnergy(int startBin, int endBin) {
     return sum;
 }
 
+// Tempo from the kick intervals. A missed kick (interval = 2 or 3 beats) is
+// divided back to one beat; an interval that doesn't fit at all (kick between two
+// beats, e.g. from the bassline) is ignored – unless 4 such intervals come in a
+// row: then the tempo really changed and the tracker locks onto the new one.
 void updateKickBPM() {
+    static int oddIntervals = 0;
     unsigned long now = millis();
     // With locked BPM (tap tempo) don't track the tempo from the music
     if (lastKickTime > 0 && !state.bpmLocked) {
-        unsigned long diff = now - lastKickTime;
-        if (diff > 270 && diff < 1333) { 
-            float instantBPM = 60000.0f / diff;
-            if (state.bpm < 10) state.bpm = instantBPM;
-            else state.bpm = (state.bpm * 0.8f) + (instantBPM * 0.2f);
+        float diff = now - lastKickTime;
+        if (diff > 270 && diff < 2000) {
+            float bpm = state.bpm;
+            if (bpm < 60) {                                   // no tempo yet: take it directly
+                if (diff < 1333) state.bpm = 60000.0f / diff;
+                oddIntervals = 0;
+            } else {
+                float r = diff / (60000.0f / bpm);           // interval in beats
+                float beats = (r >= 0.85f && r <= 1.15f) ? 1 : (r >= 1.8f && r <= 2.2f) ? 2 :
+                              (r >= 2.7f && r <= 3.3f) ? 3 : 0;
+                if (beats > 0) {
+                    state.bpm = bpm * 0.8f + (60000.0f * beats / diff) * 0.2f;
+                    oddIntervals = 0;
+                } else if (++oddIntervals >= 4 && diff < 1333) {
+                    state.bpm = 60000.0f / diff;              // tempo change
+                    oddIntervals = 0;
+                }
+            }
         }
     }
     lastKickTime = now;
@@ -104,32 +129,47 @@ bool detectDrop(double rawEnergy, bool kick, double kickEnergy, unsigned long si
 
     bool afterBreak = sinceLastKick >= DROP_BREAK_MIN_MS && sinceLastKick <= DROP_BREAK_MAX_MS;
     if (afterBreak) {
-        grooveBeforeBreak = grooveKicks;
+        // Arm only if a real groove ran shortly before – also across a short
+        // interlude (break → one bar of kick → break → drop)
+        unsigned long breakStart = now - sinceLastKick;
+        bool grooveBefore = grooveSeenMs && breakStart - grooveSeenMs < DROP_GROOVE_MEMORY_MS;
+        armedKicks = grooveBefore ? DROP_ARM_KICKS : 0;
+        grooveKicks = 0;
+    } else if (sinceLastKick > DROP_BREAK_MAX_MS) {
+        // Music was off: start from scratch (no drop when it comes back)
+        armedKicks = 0;
         grooveKicks = 0;
     }
     grooveKicks++;
+    if (grooveKicks >= DROP_MIN_GROOVE_KICKS) grooveSeenMs = now;
 
-    bool kickLearned = kickAvg > 0 && grooveBeforeBreak >= DROP_MIN_GROOVE_KICKS;
-    bool strongKick  = kickEnergy >= kickAvg * DROP_KICK_STRENGTH;
-    double ratio     = energyShort / (energyLong + 1.0);
+    bool strongKick = kickAvg > 0 && kickEnergy >= kickAvg * DROP_KICK_STRENGTH;
+    double ratio    = energyShort / (energyLong + 1.0);
 
-    // Normal kicks (not right after a breakdown) learn the kick strength
-    if (!afterBreak) kickAvg = (kickAvg == 0) ? kickEnergy : kickAvg * 0.9 + kickEnergy * 0.1;
+    // Only kicks of the running groove learn the kick strength
+    // (not the first ones after a break, they may be filtered)
+    if (!afterBreak && armedKicks == 0) kickAvg = (kickAvg == 0) ? kickEnergy : kickAvg * 0.9 + kickEnergy * 0.1;
 
     if (afterBreak) {
-        Serial.printf("Kick nach Breakdown: Pause %lums, Groove %d, Kick %.0f / Avg %.0f, Ratio %.2f\n",
-                      sinceLastKick, grooveBeforeBreak, kickEnergy, kickAvg, ratio);
+        Serial.printf("Kick nach Breakdown: Pause %lums, %s, Kick %.0f / Avg %.0f, Ratio %.2f\n",
+                      sinceLastKick, armedKicks ? "scharf" : "kein Groove davor", kickEnergy, kickAvg, ratio);
     }
 
-    if (now - lastDrop < DROP_LOCKOUT_MS) return false;
-
-    bool breakdownDrop = afterBreak && kickLearned && strongKick;
-    bool energyDrop    = grooveKicks >= DROP_MIN_GROOVE_KICKS && strongKick && ratio > DROP_ENERGY_RATIO;
+    bool breakdownDrop = false;
+    if (armedKicks > 0) {
+        if (strongKick && now - lastDrop >= DROP_LOCKOUT_MS) {
+            breakdownDrop = true;
+            armedKicks = 0;
+        } else {
+            armedKicks--;   // still filtered/quiet – wait for the next kick
+        }
+    }
+    bool energyDrop = !breakdownDrop && grooveKicks >= DROP_MIN_GROOVE_KICKS && strongKick &&
+                      ratio > DROP_ENERGY_RATIO && now - lastDrop >= DROP_ENERGY_LOCKOUT_MS;
 
     if (breakdownDrop || energyDrop) {
         if (!state.dropEnabled) return false; // Disabled in the web UI
         lastDrop = now;
-        grooveBeforeBreak = 0;
         Serial.printf(">>> DROP DETECTED (%s) <<<\n", breakdownDrop ? "Breakdown" : "Energie");
         return true;
     }
