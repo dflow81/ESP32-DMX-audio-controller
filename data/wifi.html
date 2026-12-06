@@ -28,6 +28,7 @@
             <h2>WLAN</h2>
             <span class="card-sub">IP: <b id="ipAddr">–</b></span>
         </div>
+        <div id="wifiLink" class="hint" style="display:none;"></div>
         <button onclick="scan()" id="scanBtn">Netzwerke scannen</button>
         <div id="list" style="margin-top: 12px; max-height: 260px; overflow-y: auto;"></div>
 
@@ -203,6 +204,15 @@ function loadNet() {
         if (cfg.ip) {
             document.getElementById("ipAddr").textContent = cfg.ip;
             document.getElementById("netIp").textContent = cfg.ip;
+        }
+        const w = cfg.wifiLink, box = document.getElementById("wifiLink");
+        if (w) {
+            const q = w.rssi >= -60 ? "gut" : w.rssi >= -70 ? "mittel" : "schwach";
+            box.textContent = `Verbunden mit ${w.ssid} (Kanal ${w.channel}, ${w.bssid}) – Signal ${w.rssi} dBm (${q})`;
+            box.style.color = q === "schwach" ? "var(--danger)" : q === "mittel" ? "var(--warn)" : "";
+            box.style.display = "";
+        } else {
+            box.style.display = "none";
         }
         const s = cfg.syncCfg || {};
         document.getElementById("syncRole").value = String(s.role || 0);

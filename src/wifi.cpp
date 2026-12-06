@@ -34,6 +34,10 @@ static void stopAP() {
 
 static void connectSTA() {
     lastAttempt = millis();
+    // Search all channels and take the strongest access point with this name
+    // (default: the first one found – with a repeater often the weak one)
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
     WiFi.begin(state.wifi_ssid.c_str(), state.wifi_pass.c_str());
 }
 

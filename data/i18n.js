@@ -355,6 +355,8 @@
         [/^Name „(.*)“ kommt mehrfach vor – .*$/, 'Name "$1" is used more than once – moving head settings are matched by name'],
         [/^Kanal (\d+): frei$/, "Channel $1: free"],
         [/^Backup fehlgeschlagen \((\d+)\)$/, "Backup failed ($1)"],
+        [/^Verbunden mit (.*) \(Kanal (\d+), (.*)\) – Signal (-?\d+) dBm \((gut|mittel|schwach)\)$/,
+         (m, s, c, b, r, q) => `Connected to ${s} (channel ${c}, ${b}) – signal ${r} dBm (${{gut: "good", mittel: "fair", schwach: "weak"}[q]})`],
         // Live page: why is it dark?
         [/^Darum ist es dunkel: Zeitplan: Licht erst ab (.*) Uhr\.$/, "This is why it's dark: schedule – lights only from $1."],
         [/^Hinweis: Der Master-Regler steht nur auf (\d+) %\.$/, "Note: the master fader is only at $1 %."],

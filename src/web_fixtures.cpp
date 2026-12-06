@@ -341,6 +341,13 @@ void registerFixtureRoutes() {
         JsonArray chases = doc["userChases"].to<JsonArray>();
         for (int c = 0; c < USER_CHASES; c++) chases.add(state.userChases[c].name);
         doc["ip"]           = WiFi.isConnected() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
+        if (WiFi.isConnected()) {            // which access point, how good (System page)
+            JsonObject w = doc["wifiLink"].to<JsonObject>();
+            w["ssid"]    = WiFi.SSID();
+            w["bssid"]   = WiFi.BSSIDstr();
+            w["channel"] = WiFi.channel();
+            w["rssi"]    = WiFi.RSSI();
+        }
         String json;
         serializeJson(doc, json);
         req->send(200, "application/json", json);
