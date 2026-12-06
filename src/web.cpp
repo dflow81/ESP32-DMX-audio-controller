@@ -192,7 +192,8 @@ void setupWeb() {
     // Password protection for everything (pages, APIs, WebSocket) – only when enabled.
     // Basic auth, because browsers reliably send it with the WebSocket too.
     server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
-        if (authActive() && !req->authenticate(state.authUser.c_str(), state.authPass.c_str())) {
+        if (authActive() && req->url() != "/partinfo" &&
+            !req->authenticate(state.authUser.c_str(), state.authPass.c_str())) {
             req->requestAuthentication(AsyncAuthType::AUTH_BASIC, "DMX-Controller");
             return;
         }

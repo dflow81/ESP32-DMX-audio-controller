@@ -2,6 +2,7 @@
 #include <ArduinoOTA.h>
 #include <Update.h>
 #include <LittleFS.h>
+#include <esp_partition.h>
 #include "ota.h"
 #include "state.h"
 #include "web.h"
@@ -172,6 +173,18 @@ static bool webUpdateDone = false;      // Update.end() succeeded
 static String webUpdateError;
 
 static void setupWebUpdate() {
+    // Partition sizes, read by check_partitions.py before every OTA upload from the PC:
+    // a file system image built for a different partition table must not be written.
+    // Harmless information → reachable without login.
+    server.on("/partinfo", HTTP_GET, [](AsyncWebServerRequest *req) {
+        const esp_partition_t *app = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
+        const esp_partition_t *fs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "{\"app\":%u,\"fs\":%u,\"fsOffset\":%u}",
+                 app ? (unsigned)app->size : 0, fs ? (unsigned)fs->size : 0, fs ? (unsigned)fs->address : 0);
+        req->send(200, "application/json", buf);
+    });
+
     server.on("/update", HTTP_GET, [](AsyncWebServerRequest *req) {
         if (!adminAuthorized(req)) return;
         req->send(200, "text/html", UPDATE_PAGE);
@@ -213,6 +226,19 @@ static void setupWebUpdate() {
                 webUploadStarted = true;
 
                 bool fs = req->hasParam("type") && req->getParam("type")->value() == "fs";
+                if (fs) {
+                    // A file system image always has exactly the size of its partition.
+                    // If it doesn't fit (built for a different partition table), writing it
+                    // would leave an unreadable file system → refuse before touching anything.
+                    const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                                        ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+                    size_t len = req->contentLength();   // file + a few hundred bytes of form data
+                    if (p && (len < p->size || len > p->size + 4096)) {
+                        webUpdateError = String("Das Dateisystem-Image passt nicht zur Speicheraufteilung (") +
+                                         String(p->size / 1024) + " KB erwartet). Firmware einmal per USB aufspielen.";
+                        return;
+                    }
+                }
                 beginUpdate(fs);
                 if (!Update.begin(UPDATE_SIZE_UNKNOWN, fs ? U_SPIFFS : U_FLASH)) {
                     webUpdateError = String("Update.begin: ") + Update.errorString();

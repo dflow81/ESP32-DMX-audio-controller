@@ -118,20 +118,25 @@ The display is powered with 3.3 V.
    automatically afterwards.
 3. On first start the ESP32 opens the hotspot **`DMX-Controller`** (password `12345678`).
    Connect to it and open `http://192.168.4.1`.
-4. Set up your network on the **WLAN** page. After that the controller is reachable at
+4. Set up your Wi‑Fi on the **System** page. After that the controller is reachable at
    **`http://dmx-controller.local`** or the IP shown on the display.
-5. Add your lamps under **DMX** (start address, type, optional group).
+5. Add your lamps under **Lamps** (start address, type, optional group) and check them with **Test**.
 6. On the home page, **calibrate the microphone** under **Audio & drop**.
 
 ### Updates
 - **Web interface:** **Update** page (`/update`), login `admin` / `dmxupdate`.
   Upload `.pio/build/esp32dev/firmware.bin` or `littlefs.bin`.
 - **PlatformIO over Wi‑Fi:** select the `esp32dev_ota` environment and run **Upload**.
-- Settings are stored in NVS and survive updates.
+- Settings are stored in NVS and survive updates. The update page automatically downloads a
+  backup first.
+- **Always update firmware and file system together** (PlatformIO does this automatically).
+- **Partition table:** the project uses its own partition table (`partitions.csv`, bigger app
+  slots). Coming from an older version, flash **once via USB** – a Wi‑Fi upload otherwise stops
+  with a hint instead of writing a file system that doesn't fit. Settings are kept.
 
 > **Security:** The update login (`dmxupdate`) and hotspot password (`12345678`) are only
-> factory defaults and are public in the source code. Set your own on the **WLAN** page under
-> **Update and hotspot password**. For Wi-Fi uploads from PlatformIO, put the new update password
+> factory defaults and are public in the source code. Set your own on the **System** page under
+> **Access & passwords**. For Wi-Fi uploads from PlatformIO, put the new update password
 > into a file `platformio_local.ini` (not committed to the repo):
 > ```ini
 > [env:esp32dev_ota]

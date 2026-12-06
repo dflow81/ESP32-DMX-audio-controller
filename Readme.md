@@ -116,20 +116,26 @@ Das Display bekommt 3,3 V.
    wird danach automatisch mit hochgeladen.
 3. Beim ersten Start öffnet der ESP32 den Hotspot **`DMX-Controller`** (Passwort `12345678`).
    Damit verbinden und `http://192.168.4.1` öffnen.
-4. Auf der Seite **WLAN** das eigene Netzwerk einrichten. Danach ist der Controller unter
+4. Auf der Seite **System** das eigene WLAN einrichten. Danach ist der Controller unter
    **`http://dmx-controller.local`** oder der IP erreichbar, die das Display anzeigt.
-5. Unter **DMX** die Lampen anlegen (Startadresse, Typ, optional Gruppe).
+5. Unter **Lampen** die Lampen anlegen (Startadresse, Typ, optional Gruppe) und mit **Test** prüfen.
 6. Auf der Startseite unter **Audio & Drop** das **Mikrofon einmessen**.
 
 ### Updates
 - **Web‑Oberfläche:** Seite **Update** (`/update`), Login `admin` / `dmxupdate`.
   Hochgeladen werden `.pio/build/esp32dev/firmware.bin` bzw. `littlefs.bin`.
 - **PlatformIO per WLAN:** Umgebung `esp32dev_ota` wählen und **Upload** ausführen.
-- Die Einstellungen liegen im NVS‑Speicher und bleiben bei Updates erhalten.
+- Die Einstellungen liegen im NVS‑Speicher und bleiben bei Updates erhalten. Die Update‑Seite
+  lädt vorher automatisch ein Backup herunter.
+- **Firmware und Dateisystem immer zusammen** aktualisieren (PlatformIO macht das automatisch).
+- **Speicheraufteilung:** Das Projekt nutzt eine eigene Partitionstabelle (`partitions.csv`,
+  größere App‑Bereiche). Wer von einer älteren Version kommt, muss **einmal per USB** flashen –
+  ein Upload per WLAN bricht sonst mit einem Hinweis ab, statt ein unpassendes Dateisystem zu schreiben.
+  Die Einstellungen bleiben dabei erhalten.
 
 > **Sicherheit:** Update‑Login (`dmxupdate`) und Hotspot‑Passwort (`12345678`) sind nur
-> Werkseinstellungen und stehen öffentlich im Quellcode. Auf der Seite **WLAN** unter
-> **Update‑ und Hotspot‑Passwort** eigene setzen. Für den Upload per WLAN aus PlatformIO das neue
+> Werkseinstellungen und stehen öffentlich im Quellcode. Auf der Seite **System** unter
+> **Zugang & Passwörter** eigene setzen. Für den Upload per WLAN aus PlatformIO das neue
 > Update‑Passwort in eine Datei `platformio_local.ini` eintragen (wird nicht ins Repo übernommen):
 > ```ini
 > [env:esp32dev_ota]
