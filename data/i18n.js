@@ -340,6 +340,38 @@
         "Backup wiederhergestellt. Neustart … die Seite lädt gleich neu.": "Backup restored. Restarting … the page reloads shortly.",
         "Update erfolgreich. Neustart … die Seite lädt gleich neu.": "Update successful. Restarting … the page reloads shortly.",
 
+        // --- Version / update from GitHub ---
+        "Version": "Version", "Oberfläche": "Web UI", "· Oberfläche": "· web UI", "Installiert: Firmware": "Installed: firmware",
+        "Installieren": "Install",
+        "Update von GitHub": "Update from GitHub", "Nach Updates suchen": "Check for updates",
+        "Zum Update": "Go to update", "Firmware-Datei hochladen": "Upload firmware file",
+        "Suche auf GitHub …": "Checking GitHub …", "Update von GitHub läuft …": "Update from GitHub running …",
+        "Verbinde mit GitHub …": "Connecting to GitHub …", "Fertig. Neustart …": "Done. Restarting …",
+        "unbekannt": "unknown",
+        "Firmware und Oberfläche haben unterschiedliche Versionen.": "Firmware and web UI have different versions.",
+        "Firmware und Oberfläche haben unterschiedliche Versionen – auf der Seite": "Firmware and web UI have different versions – update both on the page",
+        "beide aktualisieren.": ".",
+        "Der Controller lädt Firmware und Oberfläche selbst von GitHub (Internet nötig). Während des Updates stehen Licht und Musik etwa eine Minute still.":
+            "The controller downloads firmware and web UI from GitHub itself (needs internet). During the update light and music stop for about a minute.",
+        "Updates (auch direkt von GitHub) sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite":
+            "Updates (also directly from GitHub) as well as backup and restore of the settings are on the page",
+
+        // --- Messages from the GitHub update ---
+        "Auf GitHub gibt es noch kein Release": "There is no release on GitHub yet",
+        "Verbindung zu GitHub nicht möglich": "Cannot connect to GitHub",
+        "Kein Internet: der Controller ist nicht mit einem WLAN verbunden": "No internet: the controller is not connected to a Wi-Fi network",
+        "Im neuesten Release fehlt die Datei *-firmware.bin": "The newest release has no *-firmware.bin file",
+        "Läuft bereits": "Already running",
+        "Neustart in den Update-Modus …": "Restarting into update mode …",
+        "Neustart in den Update-Modus": "Restarting into update mode",
+        "Update-Modus: verbinde mit GitHub …": "Update mode: connecting to GitHub …",
+        "Der Controller meldet sich nicht mehr. Bitte die Seite neu laden.": "The controller does not answer anymore. Please reload the page.",
+        "Neuestes Release installieren": "Install newest release",
+        "Dein Browser erreicht GitHub nicht. Der Controller kann das neueste Release trotzdem selbst laden, wenn er Internet hat.":
+            "Your browser cannot reach GitHub. The controller can still download the newest release itself if it has internet.",
+        "Dein Browser erreicht GitHub nicht. Auf der Seite Update kann der Controller selbst das neueste Release laden.":
+            "Your browser cannot reach GitHub. On the Update page the controller can download the newest release itself.",
+
         // --- Messages from the controller ---
         "Name fehlt oder ist zu lang": "Name missing or too long", "Body zu groß": "Request too large",
         "Kein Speicher": "Out of memory", "Datei ist kein gültiges JSON": "File is not valid JSON",
@@ -379,6 +411,29 @@
         [/^(.*) · Kanal (\d+)–(\d+)$/, "$1 · channel $2–$3"],
         [/^(\d+) Kanäle werden gesendet · (.*)$/, "$1 channels being sent · $2"],
         [/^Hochladen … (\d+) %$/, "Uploading … $1 %"],
+        [/^Neue Version verfügbar: (.*)$/, "New version available: $1"],
+        [/^Aktuell – neuestes Release ist (.*)\.$/, "Up to date – newest release is $1."],
+        [/^(.*) erneut installieren$/, "Reinstall $1"],
+        [/^(.*) installieren$/, "Install $1"],
+        [/^(Firmware|Oberfläche) wird geladen … (\d+) %$/, (m, w, p) => (w === "Firmware" ? "Firmware" : "Web UI") + " downloading … " + p + " %"],
+        [/^Neustart … \((\d+)\)$/, "Restarting … ($1)"],
+        [/^Update auf (.*) erfolgreich\.$/, "Update to $1 successful."],
+        [/^Der Controller läuft wieder, aber mit (.*) statt (.*)\.$/, "The controller is back, but runs $1 instead of $2."],
+        [/^(.*) von GitHub installieren\? .*$/, (m, v) => "Install " + (v === "Neuestes Release" ? "the newest release" : v) + " from GitHub? Light and music stop briefly, then the controller restarts."],
+        [/^GitHub nicht erreichbar \((.*)\)$/, "GitHub not reachable ($1)"],
+        [/^Zu wenig Speicher \(RAM-Block (\d+) KB\)$/, "Not enough memory (RAM block $1 KB)"],
+        [/^(.*) – neuer Versuch …$/, (m, x) => tr(x) + " – retrying …"],
+        [/^Update fehlgeschlagen: (.*)$/, (m, x) => "Update failed: " + tr(x)],
+        [/^Das letzte Update ist fehlgeschlagen: (.*)$/, (m, x) => "The last update failed: " + tr(x)],
+        [/^Update beendet – der Controller läuft mit (.*)\.$/, "Update finished – the controller runs $1."],
+        [/^GitHub antwortet mit Fehler (\d+)$/, "GitHub answers with error $1"],
+        [/^Antwort von GitHub unlesbar \((.*)\)$/, "Unreadable answer from GitHub ($1)"],
+        [/^(Firmware|Oberfläche)(:| schreiben:| prüfen:) (.*)$/, (m, w, k, x) => (w === "Firmware" ? "Firmware" : "Web UI") +
+            ({":": ":", " schreiben:": " write:", " prüfen:": " check:"}[k]) + " " + x
+            .replace(/^Download fehlgeschlagen/, "download failed").replace(/^Verbindung abgebrochen bei/, "connection lost at")
+            .replace(/^Größe unbekannt$/, "size unknown").replace(/^ungültige Adresse$/, "invalid address")],
+        [/^Das Dateisystem im Release \((\d+) KB\) passt nicht zur Speicheraufteilung \((\d+) KB\)$/,
+         "The file system in the release ($1 KB) does not match the partition layout ($2 KB)"],
         [/^Fehler: (.*)$/, (m, x) => "Error: " + tr(x)],
         [/^Gespeichert – erscheint als ★ (.*) in der Effekt-Bibliothek\.$/, "Saved – appears as ★ $1 in the effect library."],
         [/^Befehl gesendet: (.*)$/, "Command sent: $1"],

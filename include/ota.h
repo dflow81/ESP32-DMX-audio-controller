@@ -16,3 +16,7 @@ void setupOTA();
 
 // Must be called regularly (in loop())
 void handleOTA();
+
+// Before writing an update (firmware or file system, fs=true): stops auto-save,
+// unmounts the file system for fs. Shared by all update paths.
+void otaBeginUpdate(bool fs);

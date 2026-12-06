@@ -71,7 +71,7 @@ The screenshots show the German interface; switch to English with **DE | EN** in
 
 ### 🌐 Network & integration
 - Wi‑Fi with automatic hotspot and background reconnect
-- **OTA updates** via the web interface or directly from PlatformIO
+- **Updates directly from GitHub** at the push of a button, also by file upload or from PlatformIO
 - **Art‑Net / sACN (E1.31)**: control from PC lighting software such as QLC+
 - **MQTT / Home Assistant** with auto discovery (light, preset selector, BPM sensor)
 - **Several controllers in sync** via ESP‑NOW (master/slave)
@@ -123,9 +123,18 @@ The display is powered with 3.3 V.
 5. Add your lamps under **Lamps** (start address, type, optional group) and check them with **Test**.
 6. On the home page, **calibrate the microphone** under **Audio & drop**.
 
+**Without PlatformIO:** [Releases](../../releases) contain `dmx-controller-<version>-komplett.bin`.
+Flash it at address `0x0` with the [ESP Web Flasher](https://espressif.github.io/esptool-js/) (Chrome/Edge)
+or with `esptool.py --chip esp32 write_flash 0x0 dmx-controller-<version>-komplett.bin`.
+Then continue with step 3.
+
 ### Updates
-- **Web interface:** **Update** page (`/update`), login `admin` / `dmxupdate`.
-  Upload `.pio/build/esp32dev/firmware.bin` or `littlefs.bin`.
+- **From GitHub:** the **Update** page (`/update`, login `admin` / `dmxupdate`) shows the installed
+  version and looks for a new release. **Install** restarts the controller into an update mode:
+  it downloads firmware and web UI from GitHub itself (needs internet) and then restarts. Light
+  and music stop for about a minute. The version number is also shown on the **System** page.
+- **File upload:** on the same page, `firmware.bin` or `littlefs.bin` (from
+  `.pio/build/esp32dev/` or a release).
 - **PlatformIO over Wi‑Fi:** select the `esp32dev_ota` environment and run **Upload**.
 - Settings are stored in NVS and survive updates. The update page automatically downloads a
   backup first.
@@ -191,6 +200,7 @@ On the **WLAN** page set one controller as **master** and the others as **slave*
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW synchronization / MQTT & Home Assistant |
 | `src/display.cpp`, `buttons.cpp`, `schedule.cpp`, `wifi.cpp`, `ota.cpp` | Display, buttons, schedule, Wi‑Fi, updates |
+| `src/github_update.cpp` | Update directly from GitHub (update mode after a restart) |
 | `data/` | Web interface (HTML, CSS, JavaScript, translations) |
 
 The work is split across both cores: **core 0** handles Wi‑Fi, audio analysis and the display,

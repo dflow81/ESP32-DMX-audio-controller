@@ -7,13 +7,14 @@
 #include "state.h"
 #include "web.h"
 #include "web_util.h"
+#include "github_update.h"
 
 // ------------------------------------------------------------
 // Shared logic for both update paths
 // ------------------------------------------------------------
 
 // Settings live in NVS, so a file system update leaves them untouched.
-static void beginUpdate(bool fs) {
+void otaBeginUpdate(bool fs) {
     StateLock lock;           // waits if the effect task is currently saving
     state.otaActive = true;   // no more auto-save from now on
     if (fs) LittleFS.end();   // unmount the file system before it is overwritten
@@ -43,6 +44,13 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .ota .fill { height:100%; width:0; background:#4fc3f7; transition:width .2s; }
   .ota .hint { font-size:12px; color:#8b93a1; }
   #msg { margin-top:10px; min-height:1.2em; }
+  .ota .ver b { color:#e8eaed; }
+  .ota .gh-row { display:flex; gap:8px; margin-top:12px; }
+  .ota .gh-row button { flex:1; }
+  .ota .notes { white-space:pre-wrap; max-height:220px; overflow-y:auto; font-size:12px; color:#b8bec9;
+               background:#11141a; border:1px solid #2c313b; border-radius:6px; padding:8px; margin:10px 0 0; }
+  .ota .warn { color:#ffb74d; }
+  .ota .err { color:#ef5350; }
 </style>
 </head>
 <body>
@@ -52,7 +60,21 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <div class="ota">
   <div class="page-head"><h1>Update &amp; Backup</h1></div>
   <div class="card">
-    <b>Firmware</b>
+    <b>Update von GitHub</b>
+    <div class="hint ver">Installiert: Firmware <b id="verFw">–</b> · Oberfläche <b id="verUi">–</b></div>
+    <div class="hint warn" id="verMismatch" style="display:none;">Firmware und Oberfläche haben unterschiedliche Versionen.</div>
+    <div id="ghInfo" style="margin-top:10px;"></div>
+    <div class="notes" id="ghNotes" style="display:none;"></div>
+    <div class="bar" id="ghBar" style="display:none;"><div class="fill" id="ghFill"></div></div>
+    <div class="gh-row">
+      <button id="ghCheckBtn" onclick="ghCheck()">Nach Updates suchen</button>
+      <button id="ghInstallBtn" onclick="ghInstall()" style="display:none;">Installieren</button>
+    </div>
+    <div class="hint" style="margin-top:8px;">Der Controller lädt Firmware und Oberfläche selbst von GitHub (Internet nötig).
+      Während des Updates stehen Licht und Musik etwa eine Minute still.</div>
+  </div>
+  <div class="card">
+    <b>Firmware-Datei hochladen</b>
     <div class="hint">Datei: .pio/build/esp32dev/firmware.bin</div>
     <input type="file" id="fw" accept=".bin">
     <button onclick="upload('fw','firmware')">Firmware hochladen</button>
@@ -83,6 +105,183 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 </div>
 <script>
 if (localStorage.getItem("autoBackup") === "0") document.getElementById("autoBackup").checked = false;
+
+// ---------- Update from GitHub ----------
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let ghRepo = "", ghFw = "", ghTimer = null;
+let ghExpect = null, ghLost = 0, ghSeenMode = false, ghStart = 0;   // while installing
+
+function ghSetInfo(text, cls) {
+  const el = $("ghInfo");
+  el.textContent = text;
+  el.className = cls || "";
+}
+
+// "v1.2.3-4-gabc" → [1,2,3], null if it is no version number
+function ghParse(v) {
+  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(v || "");
+  return m ? [+m[1], +(m[2] || 0), +(m[3] || 0)] : null;
+}
+// Newer than the installed firmware? (a development build "v1.0-3-g…" counts as v1.0)
+function ghNewer(latest, current) {
+  const a = ghParse(latest), b = ghParse(current);
+  if (!a) return false;
+  if (!b) return true;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+
+function ghShowVersions(v) {
+  ghRepo = v.repo;
+  ghFw = v.fw;
+  $("verFw").textContent = v.fw;
+  $("verUi").textContent = v.ui;
+  $("verMismatch").style.display = v.ui !== v.fw && v.ui !== "unbekannt" ? "" : "none";
+}
+
+function ghReset() {
+  $("ghInstallBtn").style.display = "none";
+  $("ghNotes").style.display = "none";
+  $("ghBar").style.display = "none";
+}
+
+// r = { latest, name, notes, newer, installable }
+function ghShowRelease(r) {
+  ghReset();
+  if (r.newer) ghSetInfo("Neue Version verfügbar: " + r.latest, "warn");
+  else ghSetInfo("Aktuell – neuestes Release ist " + r.latest + ".");
+  if (!r.installable) return;
+  const inst = $("ghInstallBtn");
+  inst.style.display = "";
+  inst.textContent = r.newer ? r.latest + " installieren" : r.latest + " erneut installieren";
+  inst.dataset.version = r.latest;
+  if (r.notes) {
+    $("ghNotes").textContent = (r.name && r.name !== r.latest ? r.name + "\n\n" : "") + r.notes;
+    $("ghNotes").style.display = "";
+  }
+}
+
+// Look for the newest release: the browser asks GitHub itself (costs the controller nothing)
+async function ghCheck() {
+  $("ghCheckBtn").disabled = true;
+  ghReset();
+  ghSetInfo("Suche auf GitHub …");
+  try {
+    let r;
+    try {
+      r = await fetch("https://api.github.com/repos/" + ghRepo + "/releases/latest", { signal: AbortSignal.timeout(10000) });
+    } catch (e) {
+      // This browser has no internet (e.g. connected to the controller's hotspot):
+      // the controller can still fetch and install the newest release itself
+      ghSetInfo("Dein Browser erreicht GitHub nicht. Der Controller kann das neueste Release trotzdem selbst laden, wenn er Internet hat.", "warn");
+      const inst = $("ghInstallBtn");
+      inst.style.display = "";
+      inst.textContent = "Neuestes Release installieren";
+      inst.dataset.version = "";
+      return;
+    }
+    if (r.status === 404) throw new Error("Auf GitHub gibt es noch kein Release");
+    if (!r.ok) throw new Error("GitHub antwortet mit Fehler " + r.status);
+    const j = await r.json();
+    ghShowRelease({ latest: j.tag_name, name: j.name, notes: j.body || "", newer: ghNewer(j.tag_name, ghFw),
+                    installable: (j.assets || []).some(a => a.name.endsWith("-firmware.bin")) });
+  } catch (e) {
+    ghSetInfo("Fehler: " + e.message, "err");
+  } finally {
+    $("ghCheckBtn").disabled = false;
+  }
+}
+
+async function ghInstall() {
+  const ver = $("ghInstallBtn").dataset.version;
+  if (!confirm((ver || "Neuestes Release") + " von GitHub installieren? Licht und Musik stoppen kurz, der Controller startet danach neu.")) return;
+  $("ghInstallBtn").disabled = $("ghCheckBtn").disabled = true;
+  if ($("autoBackup").checked) {
+    ghSetInfo("Backup wird heruntergeladen …");
+    try {
+      await downloadBackup();
+    } catch (e) {
+      if (!confirm("Das Backup hat nicht geklappt. Trotzdem ohne Backup aktualisieren?")) {
+        ghSetInfo("Abgebrochen.");
+        $("ghInstallBtn").disabled = $("ghCheckBtn").disabled = false;
+        return;
+      }
+    }
+  }
+  const r = await fetch("/api/update/install", { method: "POST" }).catch(() => null);
+  $("ghInstallBtn").disabled = $("ghCheckBtn").disabled = false;
+  if (!r || !r.ok) {
+    ghSetInfo("Fehler: " + (r ? await r.text() : "Verbindung abgebrochen."), "err");
+    return;
+  }
+  ghReset();
+  ghSetInfo("Neustart in den Update-Modus …");
+  ghFollow(ver, false);
+}
+
+// Follows the installation: restart → update mode (download) → restart → new version
+function ghFollow(expect, seenMode) {
+  ghExpect = expect;
+  ghSeenMode = seenMode;
+  ghLost = 0;
+  ghStart = Date.now();
+  $("ghCheckBtn").disabled = true;
+  clearTimeout(ghTimer);
+  ghTimer = setTimeout(ghPoll, 2000);
+}
+
+async function ghPoll() {
+  let v;
+  try {
+    const r = await fetch("/api/version", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    v = await r.json();
+  } catch (e) {
+    ghLost++;   // the controller restarts
+    if (Date.now() - ghStart > 25 * 60000) {
+      ghSetInfo("Der Controller meldet sich nicht mehr. Bitte die Seite neu laden.", "err");
+      return;
+    }
+    ghSetInfo("Neustart … (" + ghLost + ")");
+    ghTimer = setTimeout(ghPoll, 2000);
+    return;
+  }
+  ghShowVersions(v);
+  if (v.updateMode) {
+    ghSeenMode = true;
+    $("ghBar").style.display = "";
+    const p = v.progress || 0;
+    $("ghFill").style.width = p + "%";
+    if (v.state === "done") ghSetInfo("Fertig. Neustart …");
+    else if (v.state === "error") ghSetInfo("Fehler: " + v.error + " – neuer Versuch …", "err");
+    else if (!v.phase) ghSetInfo("Update-Modus: verbinde mit GitHub …");
+    else ghSetInfo((v.phase === "fs" ? "Oberfläche" : "Firmware") + " wird geladen … " + p + " %");
+    ghTimer = setTimeout(ghPoll, 1000);
+    return;
+  }
+  if (!ghSeenMode && !ghLost) {          // not restarted yet
+    ghTimer = setTimeout(ghPoll, 1000);
+    return;
+  }
+  // Back in normal operation
+  $("ghCheckBtn").disabled = false;
+  $("ghBar").style.display = "none";
+  if (v.lastError) ghSetInfo("Update fehlgeschlagen: " + v.lastError, "err");
+  else if (!ghExpect) ghSetInfo("Update beendet – der Controller läuft mit " + v.fw + ".");
+  else if (v.fw === ghExpect) {
+    ghSetInfo("Update auf " + ghExpect + " erfolgreich.");
+    setTimeout(() => location.href = "/", 4000);
+  } else ghSetInfo("Der Controller läuft wieder, aber mit " + v.fw + " statt " + ghExpect + ".", "err");
+  ghExpect = null;
+}
+
+// On opening: show versions and look for a new release
+fetch("/api/version", { cache: "no-store" }).then(r => r.json()).then(v => {
+  ghShowVersions(v);
+  if (v.updateMode) { ghFollow("", true); ghPoll(); return; }   // page opened during an installation
+  if (v.lastError) { ghSetInfo("Das letzte Update ist fehlgeschlagen: " + v.lastError, "err"); return; }
+  ghCheck();
+}).catch(() => {});
 
 // Fetches the backup and saves it as dmx-backup-YYYY-MM-DD.json
 async function downloadBackup() {
@@ -239,7 +438,7 @@ static void setupWebUpdate() {
                         return;
                     }
                 }
-                beginUpdate(fs);
+                otaBeginUpdate(fs);
                 if (!Update.begin(UPDATE_SIZE_UNKNOWN, fs ? U_SPIFFS : U_FLASH)) {
                     webUpdateError = String("Update.begin: ") + Update.errorString();
                 }
@@ -270,7 +469,7 @@ static void setupArduinoOTA() {
     ArduinoOTA.setPassword(otaPassword());
 
     ArduinoOTA.onStart([]() {
-        beginUpdate(ArduinoOTA.getCommand() == U_SPIFFS);
+        otaBeginUpdate(ArduinoOTA.getCommand() == U_SPIFFS);
     });
     ArduinoOTA.onEnd([]() {
         Serial.println("OTA: fertig, Neustart");
@@ -284,6 +483,7 @@ static void setupArduinoOTA() {
 
 void setupOTA() {
     setupWebUpdate();
+    setupGithubUpdate();
     setupArduinoOTA();
     Serial.printf("OTA bereit: http://%s.local/update\n", OTA_HOSTNAME);
 }

@@ -6,3 +6,4 @@
 /DMX Steuerung.txt
 data/config.json
 /platformio_local*.ini
+data/version.txt

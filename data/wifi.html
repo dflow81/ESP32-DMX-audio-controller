@@ -181,10 +181,22 @@
         <p class="hint">Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). Die Belegung steht in <code>include/buttons.h</code>.</p>
     </section>
 
+    <!-- ===================== VERSION ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>Version</h2></div>
+        <p>Firmware <b id="verFw">–</b> · Oberfläche <b id="verUi">–</b></p>
+        <p class="hint" id="verMismatch" style="display:none; color:var(--warn);">Firmware und Oberfläche haben unterschiedliche Versionen – auf der Seite <a href="/update">Update</a> beide aktualisieren.</p>
+        <p class="hint" id="verInfo"></p>
+        <div class="btn-row">
+            <button id="verCheckBtn" onclick="checkVersion()">Nach Updates suchen</button>
+            <button id="verUpdateLink" class="btn-primary" onclick="location.href='/update'" style="display:none;">Zum Update</button>
+        </div>
+    </section>
+
     <!-- ===================== MAINTENANCE ===================== -->
     <section class="card danger-zone">
         <div class="card-head"><h2>Wartung</h2></div>
-        <p class="hint">Firmware-Update sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite
+        <p class="hint">Updates (auch direkt von GitHub) sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite
             <a href="/update">Update</a>.</p>
         <div class="btn-row">
             <button class="btn-danger" onclick="clearWifi()">Gespeichertes WLAN löschen</button>
@@ -197,6 +209,64 @@
 </div>
 
 <script>
+// ---------- Version / update from GitHub ----------
+// The browser asks GitHub itself (api.github.com allows that).
+let ver = null;
+function verNum(v) {
+    const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(v || "");
+    return m ? [+m[1], +(m[2] || 0), +(m[3] || 0)] : null;
+}
+function verNewer(latest, current) {
+    const a = verNum(latest), b = verNum(current);
+    if (!a) return false;
+    if (!b) return true;
+    for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+}
+function verInfo(text, color, showLink) {
+    const info = document.getElementById("verInfo");
+    info.textContent = text;
+    info.style.color = color || "";
+    document.getElementById("verUpdateLink").style.display = showLink ? "" : "none";
+}
+function verRelease(latest) {
+    if (verNewer(latest, ver.fw)) verInfo("Neue Version verfügbar: " + latest, "var(--warn)", true);
+    else verInfo("Aktuell – neuestes Release ist " + latest + ".");
+}
+async function checkVersion() {
+    const btn = document.getElementById("verCheckBtn");
+    btn.disabled = true;
+    verInfo("Suche auf GitHub …");
+    try {
+        let r;
+        try {
+            r = await fetch("https://api.github.com/repos/" + ver.repo + "/releases/latest", { signal: AbortSignal.timeout(10000) });
+        } catch (e) {
+            r = null;
+        }
+        if (!r) {
+            verInfo("Dein Browser erreicht GitHub nicht. Auf der Seite Update kann der Controller selbst das neueste Release laden.", "", true);
+            return;
+        }
+        if (r.status === 404) throw new Error("Auf GitHub gibt es noch kein Release");
+        if (!r.ok) throw new Error("GitHub antwortet mit Fehler " + r.status);
+        verRelease((await r.json()).tag_name);
+    } catch (e) {
+        verInfo("Fehler: " + e.message, "var(--danger)");
+    } finally {
+        btn.disabled = false;
+    }
+}
+fetch("/api/version", { cache: "no-store" }).then(r => r.json()).then(v => {
+    ver = v;
+    document.getElementById("verFw").textContent = v.fw;
+    document.getElementById("verUi").textContent = v.ui;
+    document.getElementById("verMismatch").style.display = v.ui !== v.fw && v.ui !== "unbekannt" ? "" : "none";
+    if (v.updateMode) verInfo("Update von GitHub läuft …", "var(--warn)", true);
+    else if (v.lastError) verInfo("Das letzte Update ist fehlgeschlagen: " + v.lastError, "var(--danger)", true);
+    else checkVersion();
+}).catch(() => {});
+
 // ---------- Load ----------
 let authHasPass = false;
 function loadNet() {

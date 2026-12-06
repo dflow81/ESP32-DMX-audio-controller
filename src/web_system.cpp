@@ -133,6 +133,7 @@ void registerSystemRoutes() {
 
         doc["heapFree"] = ESP.getFreeHeap();
         doc["heapMin"]  = ESP.getMinFreeHeap();
+        doc["heapBlock"] = ESP.getMaxAllocHeap();   // largest free block (TLS needs ~16 KB at once)
         String json;
         serializeJson(doc, json);
         req->send(200, "application/json", json);

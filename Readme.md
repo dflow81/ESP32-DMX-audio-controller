@@ -69,7 +69,7 @@ Ideal für Partys, Partyräume, kleine Bühnen und Installationen.
 
 ### 🌐 Netzwerk & Integration
 - WLAN mit automatischem Hotspot und Wiederverbinden im Hintergrund
-- **OTA‑Updates** über die Web‑Oberfläche oder direkt aus PlatformIO
+- **Updates direkt von GitHub** per Knopfdruck, außerdem per Datei‑Upload oder aus PlatformIO
 - **Art‑Net / sACN (E1.31)**: Steuerung durch PC‑Lichtsoftware wie QLC+
 - **MQTT / Home Assistant** mit automatischer Erkennung (Licht, Preset‑Auswahl, BPM‑Sensor)
 - **Mehrere Controller synchron** per ESP‑NOW (Master/Slave)
@@ -121,9 +121,19 @@ Das Display bekommt 3,3 V.
 5. Unter **Lampen** die Lampen anlegen (Startadresse, Typ, optional Gruppe) und mit **Test** prüfen.
 6. Auf der Startseite unter **Audio & Drop** das **Mikrofon einmessen**.
 
+**Ohne PlatformIO:** Unter [Releases](../../releases) liegt `dmx-controller-<version>-komplett.bin`.
+Mit dem [ESP Web Flasher](https://espressif.github.io/esptool-js/) (Chrome/Edge) an Adresse `0x0`
+flashen oder mit `esptool.py --chip esp32 write_flash 0x0 dmx-controller-<version>-komplett.bin`.
+Danach weiter mit Schritt 3.
+
 ### Updates
-- **Web‑Oberfläche:** Seite **Update** (`/update`), Login `admin` / `dmxupdate`.
-  Hochgeladen werden `.pio/build/esp32dev/firmware.bin` bzw. `littlefs.bin`.
+- **Von GitHub:** Seite **Update** (`/update`, Login `admin` / `dmxupdate`) zeigt die installierte
+  Version und sucht nach einem neuen Release. **Installieren** startet den Controller in einen
+  Update‑Modus: Er lädt Firmware und Oberfläche selbst von GitHub (Internet nötig) und startet
+  danach neu. Licht und Musik stehen dabei etwa eine Minute still. Die Versionsnummer steht auch
+  auf der Seite **System**.
+- **Datei hochladen:** auf derselben Seite `firmware.bin` bzw. `littlefs.bin` (aus
+  `.pio/build/esp32dev/` oder einem Release).
 - **PlatformIO per WLAN:** Umgebung `esp32dev_ota` wählen und **Upload** ausführen.
 - Die Einstellungen liegen im NVS‑Speicher und bleiben bei Updates erhalten. Die Update‑Seite
   lädt vorher automatisch ein Backup herunter.
@@ -190,6 +200,7 @@ Auf der Seite **WLAN** einen Controller als **Master**, die anderen als **Slave*
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW‑Synchronisation / MQTT & Home Assistant |
 | `src/display.cpp`, `buttons.cpp`, `schedule.cpp`, `wifi.cpp`, `ota.cpp` | Display, Taster, Zeitplan, WLAN, Updates |
+| `src/github_update.cpp` | Update direkt von GitHub (Update‑Modus nach Neustart) |
 | `data/` | Web‑Oberfläche (HTML, CSS, JavaScript, Übersetzungen) |
 
 Die Arbeit ist auf beide Kerne verteilt: **Core 0** übernimmt WLAN, Audio‑Analyse und Display,

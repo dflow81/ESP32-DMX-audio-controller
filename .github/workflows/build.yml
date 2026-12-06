@@ -1,6 +1,12 @@
 # Builds firmware and file system image on every push / pull request,
 # so a broken build (e.g. a new platform version) shows up right away.
 # The .bin files can be downloaded from the run page ("Artifacts").
+#
+# Release: push a tag like v1.1 (git tag v1.1 && git push origin v1.1) → a GitHub release
+# with these files is created automatically. The controller finds it via "Update von GitHub".
+#   dmx-controller-<tag>-komplett.bin   everything at address 0x0 (USB, new controller)
+#   dmx-controller-<tag>-firmware.bin   firmware (update via Wi-Fi)
+#   dmx-controller-<tag>-littlefs.bin   web UI (update via Wi-Fi)
 name: Build
 
 on:
@@ -8,11 +14,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write   # create the release on tags
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags for the version number (gen_version.py)
 
       - uses: actions/cache@v4
         with:
@@ -41,3 +52,28 @@ jobs:
           path: |
             .pio/build/esp32dev/firmware.bin
             .pio/build/esp32dev/littlefs.bin
+
+      - name: Prepare release files
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          B=.pio/build/esp32dev
+          mkdir -p release
+          BOOT_APP0=$(find ~/.platformio/packages -path "*framework-arduinoespressif32*" -name boot_app0.bin | head -1)
+          SPIFFS=$(grep -E '^spiffs' partitions.csv | cut -d, -f4 | tr -d ' ')
+          pip install "esptool<5"
+          python -m esptool --chip esp32 merge_bin -o release/dmx-controller-$TAG-komplett.bin \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" \
+            0x10000 $B/firmware.bin $SPIFFS $B/littlefs.bin
+          cp $B/firmware.bin release/dmx-controller-$TAG-firmware.bin
+          cp $B/littlefs.bin release/dmx-controller-$TAG-littlefs.bin
+          (cd release && sha256sum *.bin > SHA256SUMS.txt)
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

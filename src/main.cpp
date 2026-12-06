@@ -1,3 +1,4 @@
+#include "github_update.h"
 #include "partition_migrate.h"
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -404,11 +405,19 @@ void setup() {
         Serial.println("Passwortschutz per Tap-Taster abgeschaltet, Passwörter zurückgesetzt");
     }
 
+    // Update from GitHub requested before the restart? Then only Wi-Fi + web server
+    // (progress page) and the download – no audio, effects etc.: HTTPS needs the RAM.
+    bool ghUpdate = githubUpdatePending();
+
     setupDisplay(); // shows "starting …" while Wi-Fi connects (language from the config)
     updateDMXChannelCount();
-    setupDMX();
+    setupDMX();     // in update mode it keeps sending black
     setupWiFi(); 
     setupWeb(); 
+    if (ghUpdate) {
+        runGithubUpdateMode();   // restarts by itself when done
+        return;
+    }
     setupNetInput(); // Art-Net / sACN, if enabled
     setupSchedule(); // Time via NTP for the schedule
     setupButtons();  // Buttons / footswitch
@@ -430,6 +439,11 @@ void loop() {
     // the loop (core 1) handles Wi-Fi, OTA updates, buttons, schedule, WebSocket and scheduled restarts
     handleWiFi();
     handleOTA();
+    if (githubUpdateMode()) {    // only the download is running (see setup())
+        if (restartAt && (long)(millis() - restartAt) >= 0) ESP.restart();
+        vTaskDelay(pdMS_TO_TICKS(10));
+        return;
+    }
     handleButtons();
     handleSchedule();
     handleSync();
