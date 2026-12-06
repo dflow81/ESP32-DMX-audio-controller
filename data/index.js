@@ -178,7 +178,7 @@ function showStatus(data) {
         markActivePreset();
     }
     const levelPercent = Math.min(100, data.level * 100); 
-    document.getElementById("levelBar").style.width = levelPercent + "%";
+    meterIn(levelPercent, data.spec);
     if (data.beat) {
         const b = document.getElementById("beat");
         b.classList.add("on");
@@ -191,7 +191,6 @@ function showStatus(data) {
     }
     document.getElementById("bpm").textContent = Math.round(data.bpm);
     if (!isDragging) document.getElementById("masterVal").textContent = data.master;
-    if (data.spec) drawSpectrum(data.spec);
     if (data.energy !== undefined) document.getElementById("energyNow").textContent = ENERGY_NAMES[data.energy];
     if (data.sync !== undefined) {
         const sb = document.getElementById("syncBadge");
@@ -415,18 +414,47 @@ setInterval(() => {
 }, 150);
 
 // --- Spectrum ---
-function drawSpectrum(spec) {
+// --- Level + spectrum: animated in the browser's own rhythm ---
+// The live data arrive about 10×/s – over a weak Wi-Fi in bursts with gaps of
+// seconds. So the display doesn't jump to each value but glides there, and sinks
+// slowly when nothing comes instead of freezing.
+const meter = { level: 0, spec: new Array(16).fill(0), tLevel: 0, tSpec: new Array(16).fill(0),
+                lastMs: 0, stallMs: -1e9 };
+function meterIn(level, spec) {
+    const now = performance.now();
+    if (meter.lastMs && now - meter.lastMs > 1200) meter.stallMs = now;   // gap in the data stream
+    meter.lastMs = now;
+    meter.tLevel = level;
+    if (spec) meter.tSpec = spec;
+}
+function meterFrame() {
+    const now = performance.now();
+    const stale = now - meter.lastMs > 250;
+    const follow = (cur, target) => {
+        if (stale) target = 0;                        // no data: sink slowly
+        return cur + (target - cur) * (target > cur ? 0.45 : stale ? 0.04 : 0.2);
+    };
+    meter.level = follow(meter.level, meter.tLevel);
+    document.getElementById("levelBar").style.width = meter.level.toFixed(1) + "%";
+
     const c = document.getElementById("specCanvas");
     if (c.width !== c.clientWidth) c.width = c.clientWidth;
     const g = c.getContext("2d");
-    const w = c.width / spec.length;
+    const n = meter.tSpec.length, w = c.width / n;
+    if (meter.spec.length !== n) meter.spec = new Array(n).fill(0);
     g.clearRect(0, 0, c.width, c.height);
-    spec.forEach((v, i) => {
-        const h = v / 255 * c.height;
-        g.fillStyle = `hsl(${(i / spec.length) * 270}, 90%, 55%)`; // bass red … highs violet
+    for (let i = 0; i < n; i++) {
+        meter.spec[i] = follow(meter.spec[i], meter.tSpec[i]);
+        const h = meter.spec[i] / 255 * c.height;
+        g.fillStyle = `hsl(${(i / n) * 270}, 90%, 55%)`;   // bass red … highs violet
         g.fillRect(i * w + 1, c.height - h, w - 2, h);
-    });
+    }
+
+    // Hint while the connection keeps stalling (gap within the last 15 s)
+    document.getElementById("linkHint").style.display = now - meter.stallMs < 15000 ? "" : "none";
+    requestAnimationFrame(meterFrame);
 }
+requestAnimationFrame(meterFrame);
 
 // --- Hold buttons (fog): send "on" every 250 ms while pressed ---
 let fogConfigured = false;

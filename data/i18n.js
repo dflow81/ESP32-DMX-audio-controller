@@ -97,6 +97,8 @@
         "Darum ist es dunkel: Der Master-Regler steht auf 0.": "This is why it's dark: the master fader is at 0.",
         "Farbtest: Rot, Grün, Blau, Weiß, alles – je 1 s": "Color test: red, green, blue, white, all – 1 s each",
         "Farbtest: Rot → Grün → Blau → Weiß → alles (2×)": "Color test: red → green → blue → white → all (2×)",
+        "Die Live-Daten kommen stockend an – das WLAN des Controllers ist schwach (Signal: Seite System).":
+            "Live data is arriving in bursts – the controller's Wi-Fi is weak (signal: System page).",
         "Lampen anlegen": "Set up lamps", "Blackout aus": "Blackout off", "Master auf 100 %": "Master to 100 %",
         "Jetzt einschalten": "Turn on now", "TAP": "TAP", "BPM fest": "Lock BPM",
         "Sync: Master – sendet an andere Controller": "Sync: master – sending to other controllers",

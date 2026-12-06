@@ -297,7 +297,6 @@ td { padding: 6px; border-bottom: 1px solid #22262e; vertical-align: middle; }
     background: linear-gradient(to right, #4caf50 0%, #4caf50 60%, #ffeb3b 80%, #f44336 100%);
     background-size: 100% 100%;
     background-attachment: fixed;
-    transition: width 0.08s ease-out;
 }
 .spec { width: 100%; margin-top: 10px; display: block; }
 
