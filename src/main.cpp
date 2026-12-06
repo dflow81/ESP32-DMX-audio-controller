@@ -1,3 +1,4 @@
+#include "partition_migrate.h"
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "state.h"
@@ -383,7 +384,10 @@ void effectTask(void *param) {
 void setup() {
     Serial.begin(115200);
     delay(500);
-    
+
+    // Coming from the old partition table: switch over (restarts, only once)
+    migratePartitionTable();
+
     if (!LittleFS.begin(true)) Serial.println("LittleFS Error!");
 
     initState(); // Loads all saved values at startup

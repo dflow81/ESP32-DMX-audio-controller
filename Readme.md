@@ -129,9 +129,10 @@ Das Display bekommt 3,3 V.
   lädt vorher automatisch ein Backup herunter.
 - **Firmware und Dateisystem immer zusammen** aktualisieren (PlatformIO macht das automatisch).
 - **Speicheraufteilung:** Das Projekt nutzt eine eigene Partitionstabelle (`partitions.csv`,
-  größere App‑Bereiche). Wer von einer älteren Version kommt, muss **einmal per USB** flashen –
-  ein Upload per WLAN bricht sonst mit einem Hinweis ab, statt ein unpassendes Dateisystem zu schreiben.
-  Die Einstellungen bleiben dabei erhalten.
+  größere App‑Bereiche). Wer von einer älteren Version kommt, kann ganz normal per WLAN updaten:
+  Die neue Firmware stellt die Aufteilung beim Start selbst um (1–2 Neustarts), danach lädt PlatformIO
+  das Dateisystem hoch. Die Einstellungen bleiben erhalten. Fällt genau während der Umstellung der
+  Strom aus, hilft nur noch ein Flash per USB.
 
 > **Sicherheit:** Update‑Login (`dmxupdate`) und Hotspot‑Passwort (`12345678`) sind nur
 > Werkseinstellungen und stehen öffentlich im Quellcode. Auf der Seite **System** unter

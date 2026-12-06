@@ -131,8 +131,9 @@ The display is powered with 3.3 V.
   backup first.
 - **Always update firmware and file system together** (PlatformIO does this automatically).
 - **Partition table:** the project uses its own partition table (`partitions.csv`, bigger app
-  slots). Coming from an older version, flash **once via USB** – a Wi‑Fi upload otherwise stops
-  with a hint instead of writing a file system that doesn't fit. Settings are kept.
+  slots). Coming from an older version, a normal Wi‑Fi update works: the new firmware switches
+  the table itself at startup (1–2 restarts), then PlatformIO uploads the file system. Settings
+  are kept. If power fails exactly during the switch, only a USB flash helps.
 
 > **Security:** The update login (`dmxupdate`) and hotspot password (`12345678`) are only
 > factory defaults and are public in the source code. Set your own on the **System** page under
