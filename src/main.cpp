@@ -280,11 +280,21 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
     }
     wasStrobing = strobing;
 
-    // Find lamp: selected fixture flashes white (on top of any effect)
+    // Find lamp: selected fixture flashes white (on top of any effect),
+    // lamp test: red → green → blue → white channel → everything, one second each
     int idf = state.identifyIndex;
-    if (idf >= 0 && idf < (int)state.fixtures.size() && (long)(state.identifyUntil - millis()) > 0) {
-        uint8_t v = ((millis() / 250) % 2) ? 255 : 0;
-        setFixtureColor(idf, v, v, v, v);
+    long left = (long)(state.identifyUntil - millis());
+    if (idf >= 0 && idf < (int)state.fixtures.size() && left > 0) {
+        if (state.identifyMode == 1) {
+            static const uint8_t STEPS[5][4] = {
+                {255, 0, 0, 0}, {0, 255, 0, 0}, {0, 0, 255, 0}, {0, 0, 0, 255}, {255, 255, 255, 255}};
+            int step = ((IDENTIFY_TEST_MS - left) / 1000) % 5;
+            const uint8_t *c = STEPS[step];
+            setFixtureColor(idf, c[0], c[1], c[2], c[3]);
+        } else {
+            uint8_t v = ((millis() / 250) % 2) ? 255 : 0;
+            setFixtureColor(idf, v, v, v, v);
+        }
     }
 
     // Always send: DMX devices expect continuous data (and the fog channel must go out)

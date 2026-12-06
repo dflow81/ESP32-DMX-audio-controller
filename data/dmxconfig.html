@@ -332,13 +332,17 @@ function renderFixtures(a) {
         const find = el("button", { textContent: "Finden", disabled: dirty,
                                     title: dirty ? "Erst speichern" : "Lampe blinkt 5 s" });
         find.onclick = () => fetch("/api/identify?id=" + i).then(() => toast("Lampe blinkt 5 s"));
+        const test = el("button", { textContent: "Test", disabled: dirty,
+                                    title: dirty ? "Erst speichern" : "Farbtest: Rot, Grün, Blau, Weiß, alles – je 1 s" });
+        test.onclick = () => fetch("/api/identify?mode=test&id=" + i)
+            .then(() => toast("Farbtest: Rot → Grün → Blau → Weiß → alles (2×)"));
         const dup = el("button", { textContent: "Kopie", title: "Duplizieren" });
         dup.onclick = () => duplicateFixture(i);
         const del = el("button", { className: "btn-icon btn-danger", textContent: "✕", title: "Löschen" });
         del.onclick = () => { config.fixtures.splice(i, 1); renderAll(); };
 
         tr.append(el("td", {}, swatch), el("td", {}, name), el("td", {}, type), el("td", {}, start), range,
-                  el("td", {}, group), el("td", { className: "actions" }, up, down, find, dup, del));
+                  el("td", {}, group), el("td", { className: "actions" }, up, down, find, test, dup, del));
         tbody.append(tr);
     });
 

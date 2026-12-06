@@ -11,6 +11,7 @@
 #include "audio.h"
 #include "schedule.h"
 #include "mqtt.h"
+#include <rom/crc.h>
 
 // Web server definition
 AsyncWebServer server(80);  
@@ -20,6 +21,39 @@ volatile unsigned long lastChangeTime = 0;
 volatile bool configDirty = false;
 volatile bool configSaveNow = false;
 
+
+// --- Web files: the browser must always get the current version after an update ---
+// The ETag is a checksum over all files of the file system, computed once at boot
+// (a file system update always restarts the ESP). With "no-cache" the browser asks
+// every time and gets a short 304 as long as nothing has changed.
+static String fsEtag;
+
+static void computeFsEtag() {
+    uint32_t crc = 0;
+    uint8_t buf[512];
+    File root = LittleFS.open("/");
+    for (File f = root.openNextFile(); f; f = root.openNextFile()) {
+        crc = crc32_le(crc, (const uint8_t *)f.name(), strlen(f.name()));
+        size_t n;
+        while ((n = f.read(buf, sizeof(buf))) > 0) crc = crc32_le(crc, buf, n);
+        f.close();
+    }
+    char tag[16];
+    snprintf(tag, sizeof(tag), "\"%08lx\"", (unsigned long)crc);
+    fsEtag = tag;
+}
+
+static void sendWebFile(AsyncWebServerRequest *req, const char *path, const char *type) {
+    if (req->hasHeader("If-None-Match") && req->header("If-None-Match") == fsEtag) {
+        req->send(304);
+        return;
+    }
+    if (!LittleFS.exists(path)) { req->send(404, "text/plain", "Datei fehlt - Dateisystem hochladen"); return; }
+    AsyncWebServerResponse *res = req->beginResponse(LittleFS, path, type);
+    res->addHeader("Cache-Control", "no-cache");
+    res->addHeader("ETag", fsEtag);
+    req->send(res);
+}
 
 void markConfigDirty() {
     lastChangeTime = millis();
@@ -178,13 +212,17 @@ void setupWeb() {
     });
 
     // --- Static files (local on the ESP32) ---
-    server.serveStatic("/moving_head.html", LittleFS, "/moving_head.html");
-    server.serveStatic("/nipplejs.min.js", LittleFS, "/nipplejs.min.js");
-    server.serveStatic("/style.css", LittleFS, "/style.css");
-    server.serveStatic("/index.js", LittleFS, "/index.js");
-    server.serveStatic("/i18n.js", LittleFS, "/i18n.js");
-    server.serveStatic("/app.js", LittleFS, "/app.js");
-    server.serveStatic("/logo.svg", LittleFS, "/logo.svg");
+    computeFsEtag();
+    static const char *const FILES[][2] = {
+        {"/style.css", "text/css"}, {"/index.js", "application/javascript"},
+        {"/i18n.js", "application/javascript"}, {"/app.js", "application/javascript"},
+        {"/nipplejs.min.js", "application/javascript"}, {"/logo.svg", "image/svg+xml"},
+        {"/moving_head.html", "text/html"},
+    };
+    for (auto &f : FILES) {
+        const char *path = f[0], *type = f[1];
+        server.on(path, HTTP_GET, [path, type](AsyncWebServerRequest *req){ sendWebFile(req, path, type); });
+    }
 
     // API: live status (incl. audio data for the UI)
     // (fallback if the WebSocket is not connected)
@@ -202,12 +240,12 @@ void setupWeb() {
     server.addHandler(&ws);
 
     // Navigation & default pages
-    server.on("/", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/index.html", "text/html"); });
-    server.on("/wifi", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/wifi.html", "text/html"); });
-    server.on("/dmxconfig", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/dmxconfig.html", "text/html"); });
-    server.on("/mh", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/moving_head.html", "text/html"); });
-    server.on("/monitor", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/monitor.html", "text/html"); });
-    server.on("/lauflicht", HTTP_GET, [](AsyncWebServerRequest *req){ req->send(LittleFS, "/lauflicht.html", "text/html"); });
+    server.on("/", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/index.html", "text/html"); });
+    server.on("/wifi", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/wifi.html", "text/html"); });
+    server.on("/dmxconfig", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/dmxconfig.html", "text/html"); });
+    server.on("/mh", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/moving_head.html", "text/html"); });
+    server.on("/monitor", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/monitor.html", "text/html"); });
+    server.on("/lauflicht", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/lauflicht.html", "text/html"); });
 
     setupOTA(); // Update page /update + ArduinoOTA
 

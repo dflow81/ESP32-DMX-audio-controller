@@ -86,6 +86,8 @@ function drawCircle() {
 
 function loadConfig() {
     fetch("/api/getConfig").then(r => r.json()).then(data => {
+        darkInfo.fixtures = (data.fixtures || []).length;
+        darkInfo.schedStart = data.schedule ? data.schedule.start : "";
         if(!isDragging) {
             document.getElementById("master").value = data.master;
             document.getElementById("masterVal").textContent = data.master;
@@ -199,9 +201,7 @@ function showStatus(data) {
         sb.textContent = txt;
         sb.style.display = txt ? "" : "none";
     }
-    if (data.scheduleDark !== undefined) {
-        document.getElementById("scheduleBadge").style.display = data.scheduleDark ? "" : "none";
-    }
+    showDarkReasons(data);
     if (data.standby !== undefined) {
         document.getElementById("standbyBadge").style.display = data.standby ? "" : "none";
     }
@@ -319,6 +319,46 @@ function saveLevelDim() {
 
 function scheduleOverride() {
     fetch("/api/scheduleOverride?on=1");
+}
+
+// --- "Why is it dark?": prominent hint with the reason and a button to fix it ---
+const darkInfo = { fixtures: -1, schedStart: "" };
+function showDarkReasons(data) {
+    const reasons = [];   // [text, button label, action, warning only]
+    if (darkInfo.fixtures === 0)
+        reasons.push(["Es sind noch keine Lampen angelegt.", "Lampen anlegen", () => location.href = "/dmxconfig"]);
+    if (data.blackout)
+        reasons.push(["Blackout ist an – alle Lampen sind dunkel.", "Blackout aus", toggleBlackout]);
+    if (data.scheduleDark)
+        reasons.push([darkInfo.schedStart ? `Zeitplan: Licht erst ab ${darkInfo.schedStart} Uhr.` : "Zeitplan: Licht ist gerade aus.",
+                      "Jetzt einschalten", scheduleOverride]);
+    if (data.master === 0)
+        reasons.push(["Der Master-Regler steht auf 0.", "Master auf 100 %", () => setMasterTo(255)]);
+    else if (data.master !== undefined && data.master < 26)
+        reasons.push([`Der Master-Regler steht nur auf ${Math.round(data.master / 2.55)} %.`, "Master auf 100 %", () => setMasterTo(255), true]);
+
+    const box = document.getElementById("darkBanner");
+    const key = reasons.map(r => r[0]).join("|");
+    if (box.dataset.key === key) return;          // unchanged → don't rebuild (keeps buttons clickable)
+    box.dataset.key = key;
+    box.replaceChildren(...reasons.map(([text, label, action, warn]) => {
+        const row = document.createElement("div");
+        row.className = "dark-row" + (warn ? " warn" : "");
+        const span = document.createElement("span");
+        span.textContent = (warn ? "Hinweis: " : "Darum ist es dunkel: ") + text;
+        const btn = document.createElement("button");
+        btn.textContent = label;
+        btn.onclick = action;
+        row.append(span, btn);
+        return row;
+    }));
+    box.style.display = reasons.length ? "" : "none";
+}
+
+function setMasterTo(v) {
+    document.getElementById("master").value = v;
+    document.getElementById("masterVal").textContent = v;
+    saveMaster(v);
 }
 
 // --- Virtual stage: compute colors from the sent DMX values ---

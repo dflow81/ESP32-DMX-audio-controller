@@ -24,6 +24,9 @@ struct FixtureDefinition {
     int offsetExtra[EXTRA_COUNT]; // -1 = not present
 };
 
+// Lamp test (/api/identify?mode=test): 5 steps of 1 s, twice
+#define IDENTIFY_TEST_MS 10000
+
 struct Fixture {
     String name;
     int start;
@@ -234,9 +237,11 @@ struct ControllerState {
     // Currently active preset (for display); -1 once effect/color are changed by hand
     volatile int activePreset = -1;
 
-    // Find lamp: fixture flashes white until identifyUntil
+    // Find lamp: fixture flashes white until identifyUntil (mode 0),
+    // or lamp test (mode 1): red, green, blue, (white), all on – one second each
     volatile int identifyIndex = -1;
     volatile unsigned long identifyUntil = 0;
+    volatile uint8_t identifyMode = 0;
 
     // Channel test: set individual DMX channels by hand (ends automatically after 2 min without change)
     bool    testMask[512] = {false};

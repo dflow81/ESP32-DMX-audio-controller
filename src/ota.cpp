@@ -64,10 +64,14 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <button onclick="upload('fs','fs')">Dateisystem hochladen</button>
   </div>
   <div class="card">
+    <label><input type="checkbox" id="autoBackup" checked onchange="localStorage.setItem('autoBackup', this.checked ? 1 : 0)">
+      Vor jedem Update automatisch ein Backup herunterladen</label>
+  </div>
+  <div class="card">
     <b>Einstellungen sichern</b>
     <div class="hint">Fixtures, Typen, Presets und alle Einstellungen als Datei.
       Das WLAN-Passwort ist nicht enthalten und bleibt beim Wiederherstellen erhalten.</div>
-    <a href="/api/backup" download="dmx-backup.json"><button style="margin-top:12px;">Backup herunterladen</button></a>
+    <button style="margin-top:12px;" onclick="downloadBackup().catch(e => document.getElementById('msg').textContent = e.message)">Backup herunterladen</button>
     <input type="file" id="backupFile" accept=".json,application/json">
     <button onclick="restoreBackup()">Backup wiederherstellen</button>
   </div>
@@ -77,6 +81,22 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   </div>
 </div>
 <script>
+if (localStorage.getItem("autoBackup") === "0") document.getElementById("autoBackup").checked = false;
+
+// Fetches the backup and saves it as dmx-backup-YYYY-MM-DD.json
+async function downloadBackup() {
+  const r = await fetch("/api/backup");
+  if (!r.ok) throw new Error("Backup fehlgeschlagen (" + r.status + ")");
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "dmx-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 function restoreBackup() {
   const file = document.getElementById("backupFile").files[0];
   const msg = document.getElementById("msg");
@@ -94,12 +114,24 @@ function restoreBackup() {
     .catch(() => msg.textContent = "Verbindung abgebrochen.");
 }
 
-function upload(inputId, type) {
+async function upload(inputId, type) {
   const file = document.getElementById(inputId).files[0];
   const msg = document.getElementById("msg");
   const fill = document.getElementById("fill");
   if (!file) { msg.textContent = "Bitte zuerst eine .bin-Datei wählen."; return; }
   document.querySelectorAll("button").forEach(b => b.disabled = true);
+  if (document.getElementById("autoBackup").checked) {
+    msg.textContent = "Backup wird heruntergeladen …";
+    try {
+      await downloadBackup();
+    } catch (e) {
+      if (!confirm("Das Backup hat nicht geklappt. Trotzdem ohne Backup aktualisieren?")) {
+        msg.textContent = "Abgebrochen.";
+        document.querySelectorAll("button").forEach(b => b.disabled = false);
+        return;
+      }
+    }
+  }
   const data = new FormData();
   data.append("update", file, file.name);
   const xhr = new XMLHttpRequest();

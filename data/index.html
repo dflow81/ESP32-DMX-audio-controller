@@ -14,6 +14,8 @@
 <nav class="nav" data-page="home"></nav>
 
 <div class="container">
+<!-- Why is it dark? Filled by index.js (showDarkReasons) -->
+<div id="darkBanner" class="dark-banner" style="display:none;"></div>
 <div class="layout-2">
 
 <!-- ===================== LEFT: playing the show ===================== -->
@@ -33,8 +35,6 @@
         <div id="netBadge" class="net-badge" style="display:none;">PC-Steuerung aktiv (Art-Net/sACN) – Effekte pausiert</div>
         <div id="standbyBadge" class="net-badge" style="display:none;">Standby – keine Musik erkannt</div>
         <div id="syncBadge" class="net-badge" style="display:none;"></div>
-        <div id="scheduleBadge" class="net-badge" style="display:none;">Zeitplan: Licht ist gerade aus
-            <button class="btn-small" onclick="scheduleOverride()">Jetzt einschalten</button></div>
         <div class="tap-row">
             <button id="tapBtn" class="btn-tap">TAP</button>
             <button id="lockBtn" class="btn-lock" onclick="toggleBpmLock()">BPM fest</button>

@@ -224,6 +224,25 @@ td { padding: 6px; border-bottom: 1px solid #22262e; vertical-align: middle; }
     font-size: 12px;
 }
 
+/* "Why is it dark?" banner on the live page */
+.dark-banner { margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.dark-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--danger);
+    background: var(--danger-dim);
+    color: #ffcdd2;
+    font-weight: 600;
+}
+.dark-row span { flex: 1; min-width: 200px; }
+.dark-row button { background: var(--danger); color: #fff; border: none; font-weight: 600; }
+.dark-row.warn { border-color: var(--warn); background: #3a2f1a; color: #ffe0b2; font-weight: 500; }
+.dark-row.warn button { background: var(--warn); color: #222; }
+
 /* ---------- Toast ---------- */
 #toast {
     position: fixed;

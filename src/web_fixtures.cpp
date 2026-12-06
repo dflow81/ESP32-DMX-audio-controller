@@ -38,11 +38,14 @@ void registerFixtureRoutes() {
         req->send(200, "text/plain", "OK");
     });
 
-    // API: find lamp – fixture id flashes white for 5 s (id=-1 stops)
+    // API: find lamp – fixture id flashes white for 5 s (id=-1 stops);
+    // mode=test: lamp test, runs through the colors twice (IDENTIFY_TEST_MS)
     server.on("/api/identify", HTTP_GET, [](AsyncWebServerRequest *req){
         int id = req->hasParam("id") ? req->getParam("id")->value().toInt() : -1;
+        bool test = req->hasParam("mode") && req->getParam("mode")->value() == "test";
+        state.identifyMode = test ? 1 : 0;
         state.identifyIndex = id;
-        state.identifyUntil = millis() + 5000;
+        state.identifyUntil = millis() + (test ? IDENTIFY_TEST_MS : 5000);
         req->send(200, "text/plain", "OK");
     });
 
