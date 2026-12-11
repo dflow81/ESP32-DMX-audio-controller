@@ -92,7 +92,9 @@
         "Verbunden": "Connected", "unverändert": "unchanged", "Lade …": "Loading …", "–": "–",
         "ESP32 DMX Controller": "ESP32 DMX Controller", "für": "for", "s": "s", "ms": "ms",
         "gedrückt halten": "hold", "Fehler": "Error", "Fehler beim Speichern.": "Error while saving.",
-        "Fehler beim Löschen.": "Error while deleting.", "Verbindung abgebrochen.": "Connection lost.",
+        "Fehler beim Löschen.": "Error while deleting.",
+        "Anmeldung nötig: Benutzer „admin“ und das Update-Passwort (bei eingeschaltetem Passwortschutz dessen Zugangsdaten).":
+            "Login required: user “admin” and the update password (with password protection on: its login).", "Verbindung abgebrochen.": "Connection lost.",
         "Keine Verbindung …": "No connection …",
 
         // --- Home page: status ---

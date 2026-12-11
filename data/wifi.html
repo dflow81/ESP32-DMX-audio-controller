@@ -326,6 +326,8 @@ function loadNet() {
 
 const saved = r => toast(r.ok ? "Gespeichert" : "Fehler beim Speichern.", !r.ok);
 const offline = () => toast("Keine Verbindung zum Controller.", true);
+// Passwords and Wi-Fi need the admin login; the browser asks for it, 401 = cancelled or wrong
+const failMsg = (r, fallback) => r.status === 401 ? "Anmeldung nötig: Benutzer „admin“ und das Update-Passwort (bei eingeschaltetem Passwortschutz dessen Zugangsdaten)." : fallback;
 
 // ---------- Access ----------
 function saveAuth() {
@@ -337,12 +339,12 @@ function saveAuth() {
     let q = `authOn=${on ? 1 : 0}&authUser=${encodeURIComponent(user)}`;
     if (pass) q += "&authPass=" + encodeURIComponent(pass);
     fetch("/api/settings?" + q).then(r => {
+        if (!r.ok) return alert(failMsg(r, "Fehler beim Speichern."));
         document.getElementById("authPass").value = "";
-        if (!r.ok) return alert("Fehler beim Speichern.");
         alert(on ? "Passwortschutz ist an. Der Browser fragt gleich nach Benutzer und Passwort."
                  : "Passwortschutz ist aus.");
         location.reload();
-    });
+    }, offline);
 }
 
 function savePasswords() {
@@ -355,12 +357,12 @@ function savePasswords() {
     if (ota) q.push("otaPass=" + encodeURIComponent(ota));
     if (ap) q.push("apPass=" + encodeURIComponent(ap));
     fetch("/api/settings?" + q.join("&")).then(r => {
+        if (!r.ok) return alert(failMsg(r, "Fehler beim Speichern."));
         document.getElementById("otaPass").value = "";
         document.getElementById("apPass").value = "";
-        if (!r.ok) return alert("Fehler beim Speichern.");
         toast("Passwörter gespeichert.");
         loadNet();
-    });
+    }, offline);
 }
 
 // ---------- Schedule, Art-Net, display ----------
@@ -495,8 +497,8 @@ function save() {
         body: JSON.stringify({ ssid, pass })
     }).then(res => {
         if (res.ok) alert("Gespeichert! Controller startet neu.");
-        else alert("Fehler beim Speichern.");
-    });
+        else alert(failMsg(res, "Fehler beim Speichern."));
+    }, offline);
 }
 
 function clearWifi() {
@@ -506,9 +508,9 @@ function clearWifi() {
             alert("WLAN gelöscht! Der Controller startet jetzt neu.");
             window.location.href = "/";
         } else {
-            alert("Fehler beim Löschen.");
+            alert(failMsg(res, "Fehler beim Löschen."));
         }
-    });
+    }, offline);
 }
 
 loadNet();

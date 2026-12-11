@@ -438,7 +438,7 @@ static void setupWebUpdate() {
             if (!u) return;
             if (index == 0) {
                 // The upload handler runs before the middleware → check login + header here
-                if (!adminLoginOk(req) || !apiHeaderOk(req)) {
+                if (!addressOk(req) || !adminLoginOk(req) || !apiHeaderOk(req)) {
                     u->denied = true;
                     return;
                 }

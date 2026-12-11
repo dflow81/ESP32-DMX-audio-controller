@@ -104,7 +104,7 @@ const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len,
                                size_t index, size_t total, size_t maxLen) {
     // Body handlers run before the middleware → check login and header here
     // (the middleware then answers 401/403 once the body is complete)
-    if (!loginOk(req) || !apiHeaderOk(req)) return nullptr;
+    if (!addressOk(req) || !loginOk(req) || !apiHeaderOk(req)) return nullptr;
     if (total == 0 || total > maxLen) {
         if (index == 0) req->send(413, "text/plain", "Body zu groß");
         return nullptr;
@@ -221,7 +221,61 @@ bool adminAuthorized(AsyncWebServerRequest *req) {
     return false;
 }
 
+// Protection against DNS rebinding: a foreign web page could point its own domain name at the
+// controller's address and then use the controller like a page of its own (the browser would
+// treat it as the same origin). So only accept requests addressed to the controller by IP or by
+// its own name (dmx-controller.local, or the name the router gives it, e.g. …fritz.box).
+static bool nameAllowed(String host) {
+    host.trim();
+    host.toLowerCase();
+    if (host.startsWith("[")) return true;                     // IPv6 address
+    int colon = host.indexOf(':');
+    if (colon >= 0) host.remove(colon);                        // port
+    if (host.endsWith(".")) host.remove(host.length() - 1);
+    if (host.isEmpty()) return true;                           // old clients without Host header
+    IPAddress ip;
+    bool digitsOnly = true;
+    for (char c : host) if (!isdigit((unsigned char)c) && c != '.') { digitsOnly = false; break; }
+    if (digitsOnly) return ip.fromString(host);                // IPv4 address
+
+    int dot = host.indexOf('.');
+    String label = dot < 0 ? host : host.substring(0, dot);
+    String domain = dot < 0 ? String() : host.substring(dot + 1);
+    String dhcpName = WiFi.getHostname() ? String(WiFi.getHostname()) : String();
+    dhcpName.toLowerCase();
+    if (label != OTA_HOSTNAME && (dhcpName.isEmpty() || label != dhcpName)) return false;
+    static const char *const LOCAL_DOMAINS[] = {"", "local", "fritz.box", "box", "lan", "home",
+                                                "home.arpa", "localdomain", "speedport.ip"};
+    for (const char *d : LOCAL_DOMAINS) if (domain == d) return true;
+    return false;
+}
+
+// Origin header ("http://host:port") of a request from a web page – must be one of our own addresses
+static bool originAllowed(const String &origin) {
+    int start = origin.indexOf("://");
+    if (start < 0) return false;                               // also "null" (sandboxed page, file://)
+    String host = origin.substring(start + 3);
+    int slash = host.indexOf('/');
+    if (slash >= 0) host.remove(slash);
+    return nameAllowed(host);
+}
+
+bool addressOk(AsyncWebServerRequest *req) {
+    if (!nameAllowed(req->host())) return false;
+    return !req->hasHeader("Origin") || originAllowed(req->header("Origin"));
+}
+
 void setupWeb() {
+    // Wrong address (see nameAllowed) → refuse before anything else.
+    // The Origin check also covers the WebSocket, which browsers open from any page.
+    server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
+        if (!addressOk(req)) {
+            req->send(403, "text/plain", "Unbekannte Adresse");
+            return;
+        }
+        next();
+    });
+
     // Password protection for everything (pages, APIs, WebSocket) – only when enabled.
     // Basic auth, because browsers reliably send it with the WebSocket too.
     server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {

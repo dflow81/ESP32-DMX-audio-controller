@@ -25,6 +25,11 @@ void presetToJson(JsonArray arr, int id, const Preset &p);
 #define API_HEADER "X-DMX"
 bool apiHeaderOk(AsyncWebServerRequest *req);
 
+// Request addressed to the controller by IP or by its own name, and (if the browser sent an
+// Origin) coming from one of its own pages? Protection against DNS rebinding. Checked by the
+// first middleware; body/upload handlers run before it and must call this themselves.
+bool addressOk(AsyncWebServerRequest *req);
+
 // Login of the password protection OK (or protection off)?
 // Needed in body/upload handlers: the library calls them BEFORE the middleware.
 bool loginOk(AsyncWebServerRequest *req);

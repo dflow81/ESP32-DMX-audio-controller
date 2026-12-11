@@ -44,6 +44,11 @@ void registerShowRoutes() {
     // beatSync=0|1, stepsPerBeat=0.5|1|2, autoShow=0|1, showBeats=N,
     // dropAction=0..3, dropPreset=Name, movePattern=0..4, moveSpread=0|1
     server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req){
+        // Passwords and password protection: only with the admin login (as for updates),
+        // otherwise anyone in the network could switch the protection off or lock others out
+        static const char *const SECURITY[] = {"authUser", "authPass", "authOn", "otaPass", "apPass"};
+        for (const char *name : SECURITY)
+            if (req->hasParam(name) && !adminAuthorized(req)) return;
         StateLock lock;
         auto param = [req](const char *name) -> String {
             return req->hasParam(name) ? req->getParam(name)->value() : String();

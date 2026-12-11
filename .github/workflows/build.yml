@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # create the release on tags
+  contents: read    # builds only read; the release job below gets write access on tags only
 
 jobs:
   build:
@@ -46,33 +46,59 @@ jobs:
       - name: Build file system image
         run: pio run -e esp32dev -t buildfs
 
+      - name: Collect boot_app0.bin for the release
+        run: cp "$(find ~/.platformio/packages -path "*framework-arduinoespressif32*" -name boot_app0.bin | head -1)" .pio/build/esp32dev/boot_app0.bin
+
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
           path: |
             .pio/build/esp32dev/firmware.bin
             .pio/build/esp32dev/littlefs.bin
+            .pio/build/esp32dev/bootloader.bin
+            .pio/build/esp32dev/partitions.bin
+            .pio/build/esp32dev/boot_app0.bin
+
+  # Only for tags: its own job, so only these few steps (no build tools, no third-party
+  # build scripts) run with permission to write to the repository
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: partitions.csv
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: bin
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Prepare release files
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -e
           TAG="${GITHUB_REF_NAME}"
-          B=.pio/build/esp32dev
+          B=bin
           mkdir -p release
-          BOOT_APP0=$(find ~/.platformio/packages -path "*framework-arduinoespressif32*" -name boot_app0.bin | head -1)
           SPIFFS=$(grep -E '^spiffs' partitions.csv | cut -d, -f4 | tr -d ' ')
           pip install "esptool<5"
           python -m esptool --chip esp32 merge_bin -o release/dmx-controller-$TAG-komplett.bin \
             --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" \
+            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $B/boot_app0.bin \
             0x10000 $B/firmware.bin $SPIFFS $B/littlefs.bin
           cp $B/firmware.bin release/dmx-controller-$TAG-firmware.bin
           cp $B/littlefs.bin release/dmx-controller-$TAG-littlefs.bin
           (cd release && sha256sum *.bin > SHA256SUMS.txt)
 
       - name: Create release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*

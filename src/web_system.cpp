@@ -14,6 +14,16 @@
 #include "schedule.h"
 #include "mqtt.h"
 
+// Request came in through the controller's own hotspot (not through the home network)?
+static bool viaHotspot(AsyncWebServerRequest *req) {
+    return (WiFi.getMode() & WIFI_MODE_AP) && req->client() &&
+           req->client()->localIP() == WiFi.softAPIP();
+}
+
+static bool wifiChangeAllowed(AsyncWebServerRequest *req) {
+    return addressOk(req) && (viaHotspot(req) || adminLoginOk(req));
+}
+
 void registerSystemRoutes() {
     // API: scan Wi-Fi networks
     // The scan runs in the background: 202 = still running (UI asks again), 200 = list
@@ -58,8 +68,14 @@ void registerSystemRoutes() {
     });
 
     // API: save Wi-Fi credentials → restart
-    server.on("/api/saveWifi", HTTP_POST, [](AsyncWebServerRequest *req){}, NULL,
+    // Changing the Wi-Fi needs the admin login – except on the controller's own hotspot
+    // (whoever is connected there already knows the hotspot password; needed for the first setup)
+    server.on("/api/saveWifi", HTTP_POST, [](AsyncWebServerRequest *req){
+            // Without login the body was ignored → request authentication
+            if (!wifiChangeAllowed(req)) req->requestAuthentication();
+        }, NULL,
     [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total){
+        if (!wifiChangeAllowed(req)) return;
         const char *body = collectBody(req, data, len, index, total);
         if (!body) return;
 
@@ -69,15 +85,20 @@ void registerSystemRoutes() {
             return;
         }
         String ssid = doc["ssid"].as<String>();
+        String pass = doc["pass"] | "";
         if (ssid.isEmpty() || ssid.length() > 32) {
             req->send(400, "text/plain", "Ungültige SSID");
+            return;
+        }
+        if (pass.length() > 63) {   // WPA2: max. 63 characters
+            req->send(400, "text/plain", "WLAN-Passwort zu lang (max. 63 Zeichen)");
             return;
         }
         bool saved;
         {
             StateLock lock;
             state.wifi_ssid = ssid;
-            state.wifi_pass = doc["pass"] | "";
+            state.wifi_pass = pass;
             saved = saveConfig();
         }
         // Not stored → no restart, otherwise the device would come up with the old network
@@ -88,6 +109,7 @@ void registerSystemRoutes() {
 
     // API: delete Wi-Fi credentials → restart in access point mode
     server.on("/api/clearWifi", HTTP_POST, [](AsyncWebServerRequest *req){
+        if (!wifiChangeAllowed(req)) { req->requestAuthentication(); return; }
         bool saved;
         {
             StateLock lock;
@@ -185,7 +207,7 @@ void registerSystemRoutes() {
             if (!adminLoginOk(req)) req->requestAuthentication();
         }, NULL,
         [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total){
-            if (!adminLoginOk(req)) return;
+            if (!addressOk(req) || !adminLoginOk(req)) return;
             const char *body = collectBody(req, data, len, index, total, MAX_RESTORE_BODY);
             if (!body) return;
 

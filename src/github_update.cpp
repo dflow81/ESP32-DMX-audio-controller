@@ -69,10 +69,26 @@ static String netDetail(WiFiClientSecure &client, int code) {
 // followed here, so every server is checked with its own small set of root certificates
 // (all of them at once need too much RAM). Returns the HTTP code (200 = body ready),
 // < 0 for connection errors with details in "detail".
+// Host name of an https address ("" if it is not https)
+static String urlHost(const String &url) {
+    if (!url.startsWith("https://")) return String();
+    int end = url.indexOf('/', 8);
+    String host = url.substring(8, end < 0 ? url.length() : end);
+    int colon = host.indexOf(':');
+    if (colon >= 0) host.remove(colon);
+    host.toLowerCase();
+    return host;
+}
+
 static int openUrl(WiFiClientSecure &client, HTTPClient &http, String url, const char *accept, String &detail) {
     static const char *HEADERS[] = {"Location"};
     for (int hop = 0; hop < 4; hop++) {
-        bool download = url.indexOf("githubusercontent.com/") > 0;
+        String host = urlHost(url);
+        if (host.isEmpty()) {
+            detail = "keine https-Adresse";
+            return HTTPC_ERROR_CONNECTION_REFUSED;
+        }
+        bool download = host.endsWith(".githubusercontent.com");
         client.setCACert(download ? GITHUB_CA_DOWNLOAD : GITHUB_CA_GITHUB);
         client.setHandshakeTimeout(30);
         http.setTimeout(20000);
@@ -88,7 +104,11 @@ static int openUrl(WiFiClientSecure &client, HTTPClient &http, String url, const
         http.collectHeaders(HEADERS, 1);
         int code = http.GET();
         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-            url = http.header("Location");
+            String next = http.header("Location");
+            // Relative redirect ("/path") → same server
+            if (next.startsWith("//")) next = "https:" + next;
+            else if (next.startsWith("/")) next = "https://" + host + next;
+            url = next;
             http.end();
             client.stop();
             continue;
