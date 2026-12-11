@@ -69,8 +69,8 @@ void handleButtons() {
 
         // Keep refreshing the hold functions (they end shortly after release)
         if (b.pressed) {
-            if (b.action == ACT_STROBE) state.manualStrobeUntil = now + HOLD_REFRESH_MS;
-            if (b.action == ACT_FOG)    state.manualFogUntil = now + HOLD_REFRESH_MS;
+            if (b.action == ACT_STROBE) state.manualStrobeUntil = timerUntil(HOLD_REFRESH_MS);
+            if (b.action == ACT_FOG)    state.manualFogUntil = timerUntil(HOLD_REFRESH_MS);
             state.lastUserMs = now;
         }
     }

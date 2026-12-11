@@ -112,7 +112,7 @@ void handleSync() {
         p.paletteSize = state.palette.size;
         memcpy(p.palette, state.palette.c, sizeof(p.palette));
         p.flags = (state.beatSync ? FLAG_BEATSYNC : 0) | (state.blackout ? FLAG_BLACKOUT : 0) |
-                  ((long)(state.manualStrobeUntil - now) > 0 ? FLAG_STROBE : 0) |
+                  (timerActive(state.manualStrobeUntil, now) ? FLAG_STROBE : 0) |
                   (state.palette.on ? FLAG_PALETTE : 0);
     }
 
@@ -146,7 +146,8 @@ void applySyncFromMaster() {
         state.lastBeatMs = now - p.beatAgeMs;
         state.beatCount++;
     }
-    if (p.bpm > 0) state.bpm = p.bpm;
+    // Values from the radio are not trusted: any ESP32 in range can send packets
+    if (p.bpm > 0 && p.bpm <= 300 && !isnan(p.bpm)) state.bpm = p.bpm;
 
     // Drop (only if drop detection is enabled here)
     if (p.dropCount != lastMasterDrop) {
@@ -170,10 +171,10 @@ void applySyncFromMaster() {
     }
     state.master = p.master;
     state.timerSpeed = constrain((int)p.timerSpeed, TIMER_SPEED_MIN, TIMER_SPEED_MAX);
-    state.stepsPerBeat = p.stepsPerBeat;
+    if (p.stepsPerBeat == 0.5f || p.stepsPerBeat == 1.0f || p.stepsPerBeat == 2.0f) state.stepsPerBeat = p.stepsPerBeat;
     state.beatSync = p.flags & FLAG_BEATSYNC;
     state.blackout = p.flags & FLAG_BLACKOUT;
-    if (p.flags & FLAG_STROBE) state.manualStrobeUntil = now + 150;
+    if (p.flags & FLAG_STROBE) state.manualStrobeUntil = timerUntil(150);
     state.palette.on = p.flags & FLAG_PALETTE;
     state.palette.size = constrain((int)p.paletteSize, 2, PALETTE_MAX);
     memcpy(state.palette.c, p.palette, sizeof(state.palette.c));

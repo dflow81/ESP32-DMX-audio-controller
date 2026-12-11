@@ -21,7 +21,24 @@ static const char *const EFFECTS[] = {
     "pump", "snareflash", "basswave"
 };
 
-static String topic(const char *suffix) { return state.mqttTopic + "/" + suffix; }
+// Copies of the settings for this task: the web server may change the Strings in "state" at
+// any time (other core) – reading them during a blocking connect() could hit freed memory.
+// PubSubClient also keeps the host pointer. Only the MQTT task touches these.
+static String cfgHost, cfgUser, cfgPass, cfgTopic;
+static uint16_t cfgPort = 1883;
+static bool cfgOn = false;
+
+static void snapshotSettings() {
+    StateLock lock;
+    cfgOn = state.mqttOn;
+    cfgHost = state.mqttHost;
+    cfgUser = state.mqttUser;
+    cfgPass = state.mqttPass;
+    cfgTopic = state.mqttTopic;
+    cfgPort = state.mqttPort;
+}
+
+static String topic(const char *suffix) { return cfgTopic + "/" + suffix; }
 
 void mqttReconfigure() { reconfigure = true; }
 
@@ -160,9 +177,10 @@ static void onMessage(char *t, byte *payload, unsigned int len) {
 
 static void mqttTask(void *param) {
     unsigned long lastTry = 0, lastRefresh = 0;
+    snapshotSettings();
     for (;;) {
         unsigned long now = millis();
-        bool wanted = state.mqttOn && state.mqttHost.length() && WiFi.isConnected();
+        bool wanted = cfgOn && cfgHost.length() && WiFi.isConnected();
 
         if (reconfigure || !wanted) {
             reconfigure = false;
@@ -172,6 +190,9 @@ static void mqttTask(void *param) {
             }
             state.mqttConnected = false;
             lastTry = 0;
+            // Take over new settings only now, after "offline" went out on the old topic
+            snapshotSettings();
+            wanted = cfgOn && cfgHost.length() && WiFi.isConnected();
             if (!wanted) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
         }
 
@@ -179,9 +200,9 @@ static void mqttTask(void *param) {
             state.mqttConnected = false;
             if (lastTry == 0 || now - lastTry > MQTT_RETRY_MS) {
                 lastTry = now;
-                mqtt.setServer(state.mqttHost.c_str(), state.mqttPort);
-                bool ok = state.mqttUser.length()
-                    ? mqtt.connect(deviceId.c_str(), state.mqttUser.c_str(), state.mqttPass.c_str(),
+                mqtt.setServer(cfgHost.c_str(), cfgPort);
+                bool ok = cfgUser.length()
+                    ? mqtt.connect(deviceId.c_str(), cfgUser.c_str(), cfgPass.c_str(),
                                    topic("status").c_str(), 0, true, "offline")
                     : mqtt.connect(deviceId.c_str(), topic("status").c_str(), 0, true, "offline");
                 if (ok) {

@@ -45,7 +45,7 @@ void registerFixtureRoutes() {
         bool test = req->hasParam("mode") && req->getParam("mode")->value() == "test";
         state.identifyMode = test ? 1 : 0;
         state.identifyIndex = id;
-        state.identifyUntil = millis() + (test ? IDENTIFY_TEST_MS : 5000);
+        state.identifyUntil = timerUntil(test ? IDENTIFY_TEST_MS : 5000);
         req->send(200, "text/plain", "OK");
     });
 
@@ -55,7 +55,7 @@ void registerFixtureRoutes() {
         if (ch < 1 || ch > 512 || !req->hasParam("v")) { req->send(400, "text/plain", "Error"); return; }
         state.testVal[ch - 1] = constrain(req->getParam("v")->value().toInt(), 0, 255);
         state.testMask[ch - 1] = true;
-        state.testUntil = millis() + 120000;
+        state.testUntil = timerUntil(120000);
         req->send(200, "text/plain", "OK");
     });
 

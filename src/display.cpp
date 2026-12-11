@@ -119,7 +119,7 @@ static void drawDisplay() {
         {"BLACK", state.blackout},
         {"STBY",  state.standbyActive},
         {state.langEn ? "OFF" : "AUS", state.scheduleDark && !state.scheduleOverride},   // schedule
-        {state.langEn ? "FOG" : "NEBEL", state.fogChannel > 0 && ((long)(state.fogUntil - now) > 0 || (long)(state.manualFogUntil - now) > 0)},
+        {state.langEn ? "FOG" : "NEBEL", state.fogChannel > 0 && (timerActive(state.fogUntil, now) || timerActive(state.manualFogUntil, now))},
     };
     int x = 0;
     for (auto &f : flags) {
@@ -147,8 +147,8 @@ static void drawDisplay() {
 static bool updateDisplayPower() {
     static int mode = 0;   // 0 = normal, 1 = dimmed, 2 = off
     unsigned long now = millis();
-    unsigned long active = max((unsigned long)state.lastAudioKickMs, (unsigned long)state.lastUserMs);
-    unsigned long idle = now - active;
+    // Age of the newest activity (ages, not timestamps: safe across the millis() wrap)
+    unsigned long idle = min(now - (unsigned long)state.lastAudioKickMs, now - (unsigned long)state.lastUserMs);
     unsigned long offMs = (unsigned long)state.displayOffMin * 60000UL;
 
     int want = 0;

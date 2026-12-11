@@ -168,7 +168,7 @@ void registerShowRoutes() {
         const unsigned long FOG_KEEPALIVE_MS = 600;
         if (req->hasParam("on")) {
             bool on = req->getParam("on")->value().toInt() != 0;
-            state.manualFogUntil = on ? millis() + FOG_KEEPALIVE_MS : 0;
+            state.manualFogUntil = on ? timerUntil(FOG_KEEPALIVE_MS) : 0;
             req->send(200, "text/plain", "OK");
         } else { req->send(400, "text/plain", "Error"); }
     });
@@ -414,7 +414,7 @@ void registerShowRoutes() {
         const unsigned long STROBE_KEEPALIVE_MS = 600;
         if (req->hasParam("on")) {
             bool on = req->getParam("on")->value().toInt() != 0;
-            state.manualStrobeUntil = on ? millis() + STROBE_KEEPALIVE_MS : 0;
+            state.manualStrobeUntil = on ? timerUntil(STROBE_KEEPALIVE_MS) : 0;
             req->send(200, "text/plain", "OK");
         } else { req->send(400, "text/plain", "Error"); }
     });

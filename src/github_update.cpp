@@ -9,6 +9,8 @@
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <esp_partition.h>
+#include <esp_ota_ops.h>
+#include <esp_system.h>
 #include <functional>
 #include "fw_version.h"
 #include "github_roots.h"
@@ -313,6 +315,21 @@ void runGithubUpdateMode() {
     xTaskCreatePinnedToCore(updateModeTask, "ghUpdate", 12288, nullptr, 1, nullptr, 1);
 }
 
+// Why the controller last started (shown on the System page if it was a crash)
+static const char *resetReasonName(esp_reset_reason_t r) {
+    switch (r) {
+        case ESP_RST_POWERON:  return "poweron";
+        case ESP_RST_SW:       return "restart";
+        case ESP_RST_PANIC:    return "crash";
+        case ESP_RST_INT_WDT:  return "watchdog";       // interrupt watchdog
+        case ESP_RST_TASK_WDT: return "watchdog-task";  // a task didn't yield
+        case ESP_RST_WDT:      return "watchdog-rtc";   // other (RTC) watchdog
+        case ESP_RST_BROWNOUT: return "brownout";
+        case ESP_RST_EXT:      return "reset";
+        default:               return "other";
+    }
+}
+
 // ------------------------------------------------------------
 // Routes
 // ------------------------------------------------------------
@@ -332,6 +349,14 @@ void setupGithubUpdate() {
         doc["repo"] = GITHUB_REPO;
         doc["updateMode"] = updateMode;
         if (lastError.length()) doc["lastError"] = lastError;
+        // Start diagnostics: reset reason, running slot, and whether a freshly written
+        // firmware failed to start (then the bootloader went back to the previous one)
+        JsonObject boot = doc["boot"].to<JsonObject>();
+        boot["reason"] = resetReasonName(esp_reset_reason());
+        const esp_partition_t *running = esp_ota_get_running_partition();
+        boot["partition"] = running ? running->label : "?";
+        const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
+        if (invalid) boot["rollback"] = invalid->label;
         {
             GhLock l;
             doc["state"] = GH_STATE_NAMES[gh.state];

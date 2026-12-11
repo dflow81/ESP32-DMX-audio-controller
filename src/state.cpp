@@ -699,7 +699,7 @@ void loadConfig() {
         state.fixtureTypes[name] = fixtureDefFromJson(kv.value().as<JsonObject>());
     }
 
-    state.master         = doc["master"]         | 255;
+    state.master         = constrain((int)(doc["master"] | 255), 0, 255);
     state.wifi_ssid      = doc["wifi_ssid"]      | "";
     state.wifi_pass      = doc["wifi_pass"]      | "";
     state.audioThreshold = constrain((int)(doc["audioThreshold"] | 45), 0, 200);
@@ -884,4 +884,27 @@ void initState() {
     if (!stateMutex) stateMutex = xSemaphoreCreateMutex();
     memset(state.dmx, 0, 512);
     loadConfig();
+}
+
+// Sets expired "until" times back to 0 (see timerActive() in state.h).
+// Compare-and-swap: a button/web handler may set a new time at the same moment.
+static void expireTimer(volatile unsigned long &until, unsigned long now) {
+    unsigned long old = until;
+    if (old == 0 || (long)(old - now) > 0) return;
+    __atomic_compare_exchange_n((unsigned long *)&until, &old, 0UL, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+void expireTimers() {
+    unsigned long now = millis();
+    expireTimer(state.manualStrobeUntil, now);
+    expireTimer(state.fogUntil, now);
+    expireTimer(state.manualFogUntil, now);
+    if (state.identifyUntil && !timerActive(state.identifyUntil, now)) {
+        state.identifyUntil = 0;
+        state.identifyIndex = -1;
+    }
+    if (state.testUntil && !timerActive(state.testUntil, now)) {
+        state.testUntil = 0;
+        memset(state.testMask, 0, sizeof(state.testMask));
+    }
 }

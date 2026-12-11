@@ -367,6 +367,11 @@
         "Update-Modus: verbinde mit GitHub …": "Update mode: connecting to GitHub …",
         "Der Controller meldet sich nicht mehr. Bitte die Seite neu laden.": "The controller does not answer anymore. Please reload the page.",
         "Neuestes Release installieren": "Install newest release",
+        "Letzter Neustart: Absturz.": "Last restart: crash.",
+        "Letzter Neustart: Watchdog (Programm hing).": "Last restart: watchdog (program hung).",
+        "Letzter Neustart: Spannungseinbruch (Netzteil zu schwach?).": "Last restart: voltage drop (power supply too weak?).",
+        "Eine neu aufgespielte Firmware ist nicht gestartet – der Controller läuft mit der vorherigen weiter.":
+            "A newly installed firmware did not start – the controller keeps running the previous one.",
         "Dein Browser erreicht GitHub nicht. Der Controller kann das neueste Release trotzdem selbst laden, wenn er Internet hat.":
             "Your browser cannot reach GitHub. The controller can still download the newest release itself if it has internet.",
         "Dein Browser erreicht GitHub nicht. Auf der Seite Update kann der Controller selbst das neueste Release laden.":

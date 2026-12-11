@@ -396,6 +396,16 @@ void handleAutoSave();
 // Restarts the ESP after delayMs (executed in loop() so HTTP responses still go out)
 void scheduleRestart(unsigned long delayMs);
 
+// "Active until" times (strobe, fog, identify, channel test): 0 = off.
+// The (long)(until - now) comparison alone breaks after 24.8 days of uptime: 0 and every old,
+// expired value then look "active" again. So expireTimers() sets expired values back to 0
+// (every effect frame), and timerActive() treats 0 as off.
+inline bool timerActive(unsigned long until, unsigned long now) { return until != 0 && (long)(until - now) > 0; }
+inline bool timerActive(unsigned long until) { return timerActive(until, millis()); }
+// End time "now + ms", never 0 (0 means off)
+inline unsigned long timerUntil(unsigned long ms) { unsigned long t = millis() + ms; return t ? t : 1; }
+void expireTimers();
+
 // Is password protection really active? (enabled AND a password set – otherwise no lock-out)
 inline bool authActive() { return state.authOn && state.authPass.length() >= 4; }
 

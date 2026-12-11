@@ -389,8 +389,8 @@ void taskAudio(void *pv) {
                 state.beatCount++;   // effect task evaluates the change
             }
             updateKickBPM();         // also records the kick for drop detection
-        } else if (!state.bpmLocked && millis() - lastKickTime > 4000) {
-            state.bpm = 0; 
+        } else if (!state.bpmLocked && !state.syncReceiving && millis() - lastKickTime > 4000) {
+            state.bpm = 0;   // (as sync slave the tempo comes from the master)
         }
 
         // Locked BPM (tap tempo): beats come from an internal clock

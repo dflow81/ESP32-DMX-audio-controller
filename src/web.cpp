@@ -89,6 +89,10 @@ const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len,
         if (index == 0) req->send(500, "text/plain", "Kein Speicher");
         return nullptr;
     }
+    // The library passes on everything that arrives, even beyond Content-Length:
+    // never write past the buffer, and hand out the body exactly once
+    if (index >= total) return nullptr;
+    if (index + len > total) len = total - index;
     memcpy((uint8_t*)req->_tempObject + index, data, len);
     if (index + len < total) return nullptr; // Wait for more chunks
     return (const char*)req->_tempObject;
@@ -121,7 +125,7 @@ String buildStatusJson(bool beat) {
     doc["cueIndex"]  = state.cueIndex;
     unsigned long now = millis();
     doc["fog"] = state.fogChannel > 0 &&
-                 ((long)(state.fogUntil - now) > 0 || (long)(state.manualFogUntil - now) > 0);
+                 (timerActive(state.fogUntil, now) || timerActive(state.manualFogUntil, now));
     JsonArray spec = doc["spec"].to<JsonArray>();
     for (int i = 0; i < 16; i++) spec.add(state.spectrum[i]);
     doc["audioThreshold"] = state.audioThreshold; // For slider sync

@@ -1,3 +1,4 @@
+#include <esp_timer.h>
 #include <SparkFunDMX.h>
 #include "dmx.h"
 #include "state.h"
@@ -188,12 +189,14 @@ void updateMovements() {
         beatOffset += random(10, 100) / 10.0f; // random phase jump
     }
 
-    float bps = state.bpm / 60.0f;
-    float seconds = millis() / 1000.0f;
+    double bps = state.bpm / 60.0;
+    // 64-bit µs clock in double: a float of millis()/1000 only resolves ~30 ms after a few
+    // days (choppy motion) and jumps at the 49-day wrap. Only the fraction of a cycle matters.
+    double beats = esp_timer_get_time() / 1e6 * bps;
     // Circle: one revolution per beat, direction flips on every beat
-    float circlePhase = seconds * bps * TWO_PI * beatDirection;
+    float circlePhase = (float)(fmod(beats, 1.0) * TWO_PI) * beatDirection;
     // Other patterns: one even cycle per bar (4 beats)
-    float barPhase = seconds * bps * TWO_PI / 4.0f;
+    float barPhase = (float)(fmod(beats / 4.0, 1.0) * TWO_PI);
 
     // Random: target positions per head, change on every beat, approached smoothly
     static std::vector<float> randTargetP, randTargetT, randP, randT;
@@ -308,12 +311,12 @@ void updateDMX() {
     }
 
     // Blackout or schedule "off": brightness to 0 immediately (the strobe button has priority)
-    bool strobing = (long)(state.manualStrobeUntil - now) > 0;
+    bool strobing = timerActive(state.manualStrobeUntil, now);
     bool scheduleDark = state.scheduleDark && !state.scheduleOverride;
     bool dark = (state.blackout || scheduleDark) && !strobing;
 
     unsigned long nowFog = millis();
-    bool fogOn = fogIdx >= 0 && ((long)(state.fogUntil - nowFog) > 0 || (long)(state.manualFogUntil - nowFog) > 0);
+    bool fogOn = fogIdx >= 0 && (timerActive(state.fogUntil, nowFog) || timerActive(state.manualFogUntil, nowFog));
 
     for (int i = 0; i < total; i++) {
         uint8_t v = i < state.numChannels ? state.dmx[i] : 0;
@@ -335,7 +338,7 @@ void updateDMX() {
     }
 
     // Channel test: channels set by hand take priority (raw, without master)
-    if ((long)(state.testUntil - now) > 0) {
+    if (timerActive(state.testUntil, now)) {
         for (int i = 0; i < 512; i++) {
             if (!state.testMask[i]) continue;
             if (i >= total) { memset(sentOut + total, 0, i - total); total = i + 1; }
@@ -353,7 +356,7 @@ void updateDMXFromNetwork(const uint8_t *data, int len) {
     // Fog button/automation also works during PC control (only overrides while active)
     unsigned long now = millis();
     int fogIdx = state.fogChannel - 1;
-    bool fogOn = fogIdx >= 0 && ((long)(state.fogUntil - now) > 0 || (long)(state.manualFogUntil - now) > 0);
+    bool fogOn = fogIdx >= 0 && (timerActive(state.fogUntil, now) || timerActive(state.manualFogUntil, now));
     if (fogOn) total = max(total, (int)state.fogChannel);
 
     bool dark = state.blackout;

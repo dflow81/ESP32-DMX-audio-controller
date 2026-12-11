@@ -1,9 +1,48 @@
 Import("env")
+import json, os, re, time, urllib.request
+
+def built_version():
+    path = os.path.join(env.subst("$BUILD_DIR"), "generated", "fw_version.h")
+    try:
+        m = re.search(r'FW_VERSION "(.*)"', open(path).read())
+        return m.group(1) if m else None
+    except OSError:
+        return None
+
+# After an upload via Wi-Fi: is the new firmware really running? If a freshly written firmware
+# fails to start, the bootloader silently goes back to the previous one – the upload itself
+# still reported success.
+def verify_running(env):
+    want = built_version()
+    if not want or env.subst("$UPLOAD_PROTOCOL") != "espota":
+        return
+    host = env.subst("$UPLOAD_PORT")
+    have, boot = None, {}
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        try:
+            req = urllib.request.Request("http://%s/api/version" % host, headers={"X-DMX": "1"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                v = json.load(r)
+            have, boot = v.get("fw"), v.get("boot", {})
+            if have == want:
+                print("=== Controller läuft mit %s ===" % want)
+                return
+        except Exception:
+            pass
+        time.sleep(3)
+    print("\n" + "!" * 70)
+    print("ACHTUNG: Auf dem Controller läuft %s statt %s." % (have or "(keine Antwort)", want))
+    if boot.get("rollback"):
+        print("  Die neue Firmware ist nicht gestartet (Rücksprung aus %s)." % boot["rollback"])
+    print("  Upload wiederholen; passiert es wieder, per USB anschließen und den seriellen Monitor ansehen.")
+    print("!" * 70 + "\n")
 
 def after_upload(source, target, env):
     print("=== Uploading LittleFS filesystem ===")
     # Upload the file system only for the environment in use (USB or OTA).
     # Run PlatformIO through its own Python, so "pio" doesn't have to be in PATH.
     env.Execute('"$PYTHONEXE" -m platformio run -e %s -t uploadfs' % env["PIOENV"])
+    verify_running(env)
 
 env.AddPostAction("upload", after_upload)

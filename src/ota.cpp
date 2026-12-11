@@ -3,6 +3,7 @@
 #include <Update.h>
 #include <LittleFS.h>
 #include <esp_partition.h>
+#include <new>
 #include "ota.h"
 #include "state.h"
 #include "web.h"
@@ -108,6 +109,8 @@ if (localStorage.getItem("autoBackup") === "0") document.getElementById("autoBac
 
 // ---------- Update from GitHub ----------
 const $ = id => document.getElementById(id);
+// With the API header even without /app.js (this page must also work with a broken file system)
+const apiFetch = (url, opt) => fetch(url, Object.assign({}, opt, { headers: Object.assign({ "X-DMX": "1" }, (opt || {}).headers) }));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ghRepo = "", ghFw = "", ghTimer = null;
 let ghExpect = null, ghLost = 0, ghSeenMode = false, ghStart = 0;   // while installing
@@ -209,7 +212,7 @@ async function ghInstall() {
       }
     }
   }
-  const r = await fetch("/api/update/install", { method: "POST" }).catch(() => null);
+  const r = await apiFetch("/api/update/install", { method: "POST" }).catch(() => null);
   $("ghInstallBtn").disabled = $("ghCheckBtn").disabled = false;
   if (!r || !r.ok) {
     ghSetInfo("Fehler: " + (r ? await r.text() : "Verbindung abgebrochen."), "err");
@@ -234,7 +237,7 @@ function ghFollow(expect, seenMode) {
 async function ghPoll() {
   let v;
   try {
-    const r = await fetch("/api/version", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    const r = await apiFetch("/api/version", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     v = await r.json();
   } catch (e) {
     ghLost++;   // the controller restarts
@@ -276,7 +279,7 @@ async function ghPoll() {
 }
 
 // On opening: show versions and look for a new release
-fetch("/api/version", { cache: "no-store" }).then(r => r.json()).then(v => {
+apiFetch("/api/version", { cache: "no-store" }).then(r => r.json()).then(v => {
   ghShowVersions(v);
   if (v.updateMode) { ghFollow("", true); ghPoll(); return; }   // page opened during an installation
   if (v.lastError) { ghSetInfo("Das letzte Update ist fehlgeschlagen: " + v.lastError, "err"); return; }
@@ -366,10 +369,27 @@ async function upload(inputId, type) {
 // ------------------------------------------------------------
 // Web update (/update)
 // ------------------------------------------------------------
-static bool webUploadDenied = false;
-static bool webUploadStarted = false;   // an update was actually begun for this request
-static bool webUpdateDone = false;      // Update.end() succeeded
-static String webUpdateError;
+// State of one upload request (in req->_tempObject, freed by the library with the request).
+// Only one upload may write at a time: a second POST (or a foreign page) must not disturb it.
+struct WebUpload {
+    bool denied = false;    // no login / header
+    bool started = false;   // Update.begin() was called for this request
+    bool done = false;      // Update.end() succeeded
+    char error[160] = "";
+};
+static AsyncWebServerRequest *uploadOwner = nullptr;   // request that is writing right now
+
+static WebUpload *uploadState(AsyncWebServerRequest *req) {
+    if (!req->_tempObject) {
+        void *mem = malloc(sizeof(WebUpload));
+        if (mem) req->_tempObject = new (mem) WebUpload();
+    }
+    return (WebUpload *)req->_tempObject;
+}
+
+static void uploadFail(WebUpload *u, const String &msg) {
+    strlcpy(u->error, msg.c_str(), sizeof(u->error));
+}
 
 static void setupWebUpdate() {
     // Partition sizes, read by check_partitions.py before every OTA upload from the PC:
@@ -392,37 +412,40 @@ static void setupWebUpdate() {
     server.on("/update", HTTP_POST,
         // Called when the upload is complete
         [](AsyncWebServerRequest *req) {
+            WebUpload *u = (WebUpload *)req->_tempObject;
             // Check the login here too: a request without a file (e.g. an auth probe)
             // never reaches the upload handler
-            if (webUploadDenied || !adminLoginOk(req)) {
-                webUploadDenied = false;
-                return req->requestAuthentication();
-            }
-            if (!webUploadStarted) {
+            if ((u && u->denied) || !adminLoginOk(req)) return req->requestAuthentication();
+            if (!u || (!u->started && !u->error[0])) {
                 req->send(400, "text/plain", "Keine Datei empfangen");
                 return;
             }
-            bool ok = webUpdateDone && webUpdateError.isEmpty() && !Update.hasError();
-            AsyncWebServerResponse *res = req->beginResponse(ok ? 200 : 500, "text/plain",
-                                                             ok ? "OK" : webUpdateError.c_str());
+            bool ok = u->started && u->done && !u->error[0];
+            AsyncWebServerResponse *res = req->beginResponse(ok ? 200 : 500, "text/plain", ok ? "OK" : u->error);
             res->addHeader("Connection", "close");
             req->send(res);
-            webUploadStarted = false;
-            // Restart only after the response was sent (in loop()). Also after a failed
-            // update, because auto-save was blocked and the file system may be unmounted.
-            scheduleRestart(1000);
+            if (u->started) {
+                if (uploadOwner == req) uploadOwner = nullptr;
+                // Restart only after the response was sent (in loop()). Also after a failed
+                // update, because auto-save was blocked and the file system may be unmounted.
+                scheduleRestart(1000);
+            }
         },
         // Called for every chunk of the uploaded file
         [](AsyncWebServerRequest *req, const String &filename, size_t index,
            uint8_t *data, size_t len, bool final) {
+            WebUpload *u = uploadState(req);
+            if (!u) return;
             if (index == 0) {
                 // The upload handler runs before the middleware → check login + header here
-                webUploadDenied = !adminLoginOk(req) || !apiHeaderOk(req);
-                webUpdateError = "";
-                webUpdateDone = false;
-                webUploadStarted = false;
-                if (webUploadDenied) return;
-                webUploadStarted = true;
+                if (!adminLoginOk(req) || !apiHeaderOk(req)) {
+                    u->denied = true;
+                    return;
+                }
+                if (uploadOwner || state.otaActive) {
+                    uploadFail(u, "Es läuft bereits ein Update");
+                    return;
+                }
 
                 bool fs = req->hasParam("type") && req->getParam("type")->value() == "fs";
                 if (fs) {
@@ -433,29 +456,40 @@ static void setupWebUpdate() {
                                                                         ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
                     size_t len = req->contentLength();   // file + a few hundred bytes of form data
                     if (p && (len < p->size || len > p->size + 4096)) {
-                        webUpdateError = String("Das Dateisystem-Image passt nicht zur Speicheraufteilung (") +
-                                         String(p->size / 1024) + " KB erwartet). Firmware einmal per USB aufspielen.";
+                        uploadFail(u, String("Das Dateisystem-Image passt nicht zur Speicheraufteilung (") +
+                                      String(p->size / 1024) + " KB erwartet). Firmware einmal per USB aufspielen.");
                         return;
                     }
                 }
+                uploadOwner = req;
+                u->started = true;
+                // Connection lost in the middle: abort and restart cleanly (auto-save is
+                // blocked, the file system may be unmounted)
+                req->onDisconnect([req]() {
+                    if (uploadOwner != req) return;
+                    uploadOwner = nullptr;
+                    if (Update.isRunning()) Update.abort();
+                    Serial.println("OTA: Upload abgebrochen, Neustart");
+                    scheduleRestart(1000);
+                });
                 otaBeginUpdate(fs);
                 if (!Update.begin(UPDATE_SIZE_UNKNOWN, fs ? U_SPIFFS : U_FLASH)) {
-                    webUpdateError = String("Update.begin: ") + Update.errorString();
+                    uploadFail(u, String("Update.begin: ") + Update.errorString());
                 }
             }
-            if (webUploadDenied || !webUpdateError.isEmpty()) return;
+            if (u->denied || !u->started || u->error[0]) return;
 
             if (Update.write(data, len) != len) {
-                webUpdateError = String("Schreiben: ") + Update.errorString();
+                uploadFail(u, String("Schreiben: ") + Update.errorString());
                 Update.abort();
                 return;
             }
             if (final) {
                 if (Update.end(true)) {
-                    webUpdateDone = true;
+                    u->done = true;
                     Serial.printf("OTA: Web-Update fertig (%u Bytes)\n", (unsigned)(index + len));
                 } else {
-                    webUpdateError = String("Abschluss: ") + Update.errorString();
+                    uploadFail(u, String("Abschluss: ") + Update.errorString());
                 }
             }
         });

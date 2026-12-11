@@ -187,6 +187,7 @@
         <p>Firmware <b id="verFw">–</b> · Oberfläche <b id="verUi">–</b></p>
         <p class="hint" id="verMismatch" style="display:none; color:var(--warn);">Firmware und Oberfläche haben unterschiedliche Versionen – auf der Seite <a href="/update">Update</a> beide aktualisieren.</p>
         <p class="hint" id="verInfo"></p>
+        <p class="hint" id="verBoot" style="display:none; color:var(--warn);"></p>
         <div class="btn-row">
             <button id="verCheckBtn" onclick="checkVersion()">Nach Updates suchen</button>
             <button id="verUpdateLink" class="btn-primary" onclick="location.href='/update'" style="display:none;">Zum Update</button>
@@ -262,6 +263,15 @@ fetch("/api/version", { cache: "no-store" }).then(r => r.json()).then(v => {
     document.getElementById("verFw").textContent = v.fw;
     document.getElementById("verUi").textContent = v.ui;
     document.getElementById("verMismatch").style.display = v.ui !== v.fw && v.ui !== "unbekannt" ? "" : "none";
+    // Unusual last start: crash, watchdog, voltage drop, or a new firmware that didn't start
+    const b = v.boot || {}, bootBox = document.getElementById("verBoot");
+    const why = { crash: "Absturz", watchdog: "Watchdog (Programm hing)", "watchdog-task": "Watchdog (Programm hing)",
+                  brownout: "Spannungseinbruch (Netzteil zu schwach?)" }[b.reason];
+    const lines = [];
+    if (why) lines.push("Letzter Neustart: " + why + ".");
+    if (b.rollback) lines.push("Eine neu aufgespielte Firmware ist nicht gestartet – der Controller läuft mit der vorherigen weiter.");
+    bootBox.replaceChildren(...lines.map(t => Object.assign(document.createElement("div"), { textContent: t })));
+    bootBox.style.display = lines.length ? "" : "none";
     if (v.updateMode) verInfo("Update von GitHub läuft …", "var(--warn)", true);
     else if (v.lastError) verInfo("Das letzte Update ist fehlgeschlagen: " + v.lastError, "var(--danger)", true);
     else checkVersion();

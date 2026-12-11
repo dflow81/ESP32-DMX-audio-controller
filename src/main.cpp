@@ -97,9 +97,11 @@ static void handleAutoShow(bool newDrop) {
     if (state.autoShowSmart) {
         // Smart: also switch immediately when the energy changes (after at least 8 beats)
         // or a drop comes (then a "wild" preset)
-        uint8_t energy = newDrop ? ENERGY_WILD : state.musicEnergy;
+        // (not if the drop reaction itself loads a preset – that one wins)
+        bool dropSwitch = newDrop && state.dropAction != DROP_PRESET;
+        uint8_t energy = dropSwitch ? ENERGY_WILD : state.musicEnergy;
         bool energyChanged = energy != lastEnergy && beatsSince >= 8;
-        if (!due && !energyChanged && !newDrop) return;
+        if (!due && !energyChanged && !dropSwitch) return;
         lastEnergy = energy;
         index = pickPresetForEnergy(energy, index);
     } else {
@@ -223,13 +225,13 @@ static void handleFog(bool newDrop) {
 
     unsigned long now = millis();
     if (newDrop && state.fogOnDrop) {
-        unsigned long until = now + state.fogDropSec * 1000UL;
-        if ((long)(until - state.fogUntil) > 0) state.fogUntil = until;
+        unsigned long until = timerUntil(state.fogDropSec * 1000UL);
+        if (!timerActive(state.fogUntil, now) || (long)(until - state.fogUntil) > 0) state.fogUntil = until;
     }
     if (state.fogIntervalMin > 0) {
         if (now - lastInterval >= (unsigned long)state.fogIntervalMin * 60000UL) {
             lastInterval = now;
-            state.fogUntil = now + state.fogIntervalSec * 1000UL;
+            state.fogUntil = timerUntil(state.fogIntervalSec * 1000UL);
         }
     } else {
         lastInterval = now; // after enabling, wait a full interval first
@@ -256,7 +258,7 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
     // --- EFFECT LOGIC ---
     const String &fx = state.currentEffect;
     bool hasEffect = (fx != "none" && fx != "");
-    bool strobing = (long)(state.manualStrobeUntil - millis()) > 0;
+    bool strobing = timerActive(state.manualStrobeUntil);
     bool audioFx = hasEffect && isAudioEffect(fx);
 
     if (strobing) {
@@ -286,11 +288,11 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
     // lamp test: red → green → blue → white channel → everything, one second each
     int idf = state.identifyIndex;
     long left = (long)(state.identifyUntil - millis());
-    if (idf >= 0 && idf < (int)state.fixtures.size() && left > 0) {
+    if (idf >= 0 && idf < (int)state.fixtures.size() && timerActive(state.identifyUntil)) {
         if (state.identifyMode == 1) {
             static const uint8_t STEPS[5][4] = {
                 {255, 0, 0, 0}, {0, 255, 0, 0}, {0, 0, 255, 0}, {0, 0, 0, 255}, {255, 255, 255, 255}};
-            int step = ((IDENTIFY_TEST_MS - left) / 1000) % 5;
+            int step = (int)((max(0L, (long)IDENTIFY_TEST_MS - left) / 1000) % 5);
             const uint8_t *c = STEPS[step];
             setFixtureColor(idf, c[0], c[1], c[2], c[3]);
         } else {
@@ -326,6 +328,7 @@ void effectTask(void *param) {
             // Checks every few milliseconds whether nothing was changed in the web interface 
             // for 5 s and then saves to flash once.
             if (!state.otaActive) handleAutoSave(); 
+            expireTimers();   // strobe/fog/identify/test that have run out → off (see state.h)
 
             uint32_t t0 = micros(); // Measure the compute time of the frame
 
@@ -360,7 +363,7 @@ void effectTask(void *param) {
             // When network data arrives it is output 1:1; effects pause
             if (netInputActive()) {
                 // The strobe button also has priority during PC control
-                if ((long)(state.manualStrobeUntil - millis()) > 0) {
+                if (timerActive(state.manualStrobeUntil)) {
                     effectManualStrobe();
                     updateDMX();
                     delayTime = 10;
