@@ -7,13 +7,15 @@
 
 // Max. size of a request body (config, cue list, chase, backup)
 #define MAX_CONFIG_BODY 16384
+#define MAX_RESTORE_BODY 32768   // backups (older ones are pretty-printed and larger)
 
 // Have the config saved immediately (instead of after 5 s), done by the effect task
 extern volatile bool configSaveNow;
 
 // Collects a request body that may arrive in several chunks.
 // Returns the complete body once the last chunk is there, otherwise nullptr.
-const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total);
+const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total,
+                        size_t maxLen = MAX_CONFIG_BODY);
 
 void presetToJson(JsonArray arr, int id, const Preset &p);
 

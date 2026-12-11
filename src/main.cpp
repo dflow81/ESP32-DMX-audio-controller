@@ -321,13 +321,15 @@ void effectTask(void *param) {
 
     while (true) {
         int delayTime;
+        ConfigBlobs saveBlobs;
+        bool doSave = false;
         {
             StateLock lock;
 
             // --- SAVE CHECK ---
-            // Checks every few milliseconds whether nothing was changed in the web interface 
-            // for 5 s and then saves to flash once.
-            if (!state.otaActive) handleAutoSave(); 
+            // When nothing was changed in the web interface for 5 s, the settings are
+            // copied here (fast, in RAM) and written to flash after the lock (see below).
+            if (!state.otaActive) doSave = takeAutoSave(saveBlobs);
             expireTimers();   // strobe/fog/identify/test that have run out → off (see state.h)
 
             uint32_t t0 = micros(); // Measure the compute time of the frame
@@ -381,6 +383,8 @@ void effectTask(void *param) {
             }
             recordLoad(loadStats.effectUs, loadStats.effectMaxUs, micros() - t0);
         }
+        // Flash write without the StateLock: web requests and buttons don't have to wait
+        if (doSave) finishAutoSave(saveBlobs);
         vTaskDelay(pdMS_TO_TICKS(max(10, delayTime)));
     }
 }
@@ -453,7 +457,8 @@ void loop() {
     handleLiveStatus();
 
     if (restartAt && (long)(millis() - restartAt) >= 0) {
-        StateLock lock; // waits until a running save has finished
+        StateLock lock;        // no new save is started …
+        blockConfigWrites();   // … and a running flash write is finished first
         Serial.println("Neustart …");
         delay(100);
         ESP.restart();

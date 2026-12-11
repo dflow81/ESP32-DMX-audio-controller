@@ -62,25 +62,45 @@ void markConfigDirty() {
     state.lastUserMs = millis();
 }
 
-// Called by the effect task (holding the StateLock)
-void handleAutoSave() {
-    if (configSaveNow || (configDirty && (millis() - lastChangeTime > 5000))) {
-        configSaveNow = false;
-        configDirty = false;
-        saveConfig();
-        Serial.println(">>> Flash: Auto-Save (Farbe/Master/MH-Bounds) erledigt.");
+// Failed saves are retried with increasing waits (10 s, 20 s, 40 s ... max 5 min)
+static unsigned long saveRetryAt = 0;
+static uint8_t saveFails = 0;
+
+// Called by the effect task (holding the StateLock): copies the settings when a save is due
+bool takeAutoSave(ConfigBlobs &out) {
+    if (!configSaveNow && !(configDirty && (millis() - lastChangeTime > 5000))) return false;
+    if (timerActive(saveRetryAt)) return false;
+    configSaveNow = false;
+    configDirty = false;
+    serializeConfig(out);
+    return true;
+}
+
+// Called by the effect task after the StateLock: writes the copy to flash
+void finishAutoSave(const ConfigBlobs &b) {
+    if (writeConfigBlobs(b)) {
+        if (saveFails) Serial.println(">>> Flash: Speichern klappt wieder");
+        saveFails = 0;
+        saveRetryAt = 0;
+        return;
     }
+    if (saveFails < 255) saveFails++;
+    unsigned long wait = min(10000UL << min((int)saveFails - 1, 5), 300000UL);
+    saveRetryAt = timerUntil(wait);
+    configDirty = true;   // try again – the changes are still only in RAM
+    Serial.printf(">>> Flash: Speichern fehlgeschlagen (%u×), neuer Versuch in %lu s\n",
+                  (unsigned)saveFails, wait / 1000);
 }
 
 // Collects a request body that may arrive in several chunks.
 // Returns the complete body once the last chunk is there, otherwise nullptr.
 // On errors it responds directly and also returns nullptr.
 const char* collectBody(AsyncWebServerRequest *req, uint8_t *data, size_t len,
-                               size_t index, size_t total) {
+                               size_t index, size_t total, size_t maxLen) {
     // Body handlers run before the middleware → check login and header here
     // (the middleware then answers 401/403 once the body is complete)
     if (!loginOk(req) || !apiHeaderOk(req)) return nullptr;
-    if (total == 0 || total > MAX_CONFIG_BODY) {
+    if (total == 0 || total > maxLen) {
         if (index == 0) req->send(413, "text/plain", "Body zu groß");
         return nullptr;
     }
@@ -121,6 +141,8 @@ String buildStatusJson(bool beat) {
     doc["sync"]      = state.syncRole;
     doc["syncRx"]    = state.syncReceiving;
     doc["mqtt"]      = state.mqttConnected;
+    doc["saveError"] = state.saveError;
+    doc["loadWarning"] = state.loadWarning;
     doc["cueRunning"] = state.cueRunning;
     doc["cueIndex"]  = state.cueIndex;
     unsigned long now = millis();

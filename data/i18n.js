@@ -89,6 +89,8 @@
         // --- Home page: status ---
         "Live Audio Status": "Live audio status", "Beat": "Beat", "Drop": "Drop", "BPM": "BPM",
         "PC-Steuerung aktiv (Art-Net/sACN) – Effekte pausiert": "PC control active (Art-Net/sACN) – effects paused",
+        "Speichern im Controller fehlgeschlagen – wird automatisch erneut versucht. Bis dahin gehen Änderungen bei einem Neustart verloren.": "Saving on the controller failed – retrying automatically. Until then, changes are lost on a restart.",
+        "Die Grundeinstellungen waren beschädigt und wurden zurückgesetzt. Presets, Cues, Lauflichter und WLAN sind erhalten – bitte Lampen prüfen oder ein Backup einspielen.": "The base settings were damaged and have been reset. Presets, cues, chases and Wi-Fi were kept – please check the lamps or restore a backup.",
         "Standby – keine Musik erkannt": "Standby – no music detected",
         "Zeitplan: Licht ist gerade aus": "Schedule: lights are currently off",
         "Darum ist es dunkel: Es sind noch keine Lampen angelegt.": "This is why it's dark: no lamps have been set up yet.",

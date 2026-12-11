@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include "ota.h"
 #include "wifi.h"
+#include <rom/crc.h>
 
 // The config is stored as JSON in NVS (not in the file system).
 // That way a file system upload (web interface) can never overwrite the settings.
@@ -12,6 +13,7 @@
 #define NVS_PRESETS_KEY "presets"
 #define NVS_CUES_KEY    "cues"
 #define NVS_CHASES_KEY  "chases"
+#define NVS_WIFI_KEY    "wifi"     // Wi-Fi separately: survives a damaged "config"
 #define LEGACY_CONFIG   "/config.json"   // old location, migrated once
 
 ControllerState state;
@@ -297,51 +299,103 @@ void updateDMXChannelCount() {
 // ----------------------------------------------------
 // Save config (JSON in NVS)
 // ----------------------------------------------------
-static void buildConfigDoc(JsonDocument &doc, bool includeWifi);
-static bool writeConfigToNVS(JsonDocument &doc);
-
-void saveConfig() {
-    JsonDocument doc;
-    buildConfigDoc(doc, true);
-    writeConfigToNVS(doc);
-}
-
 // The NVS area is only 20 KB, and when overwriting, the old and new
 // data briefly have to fit at the same time. That's why the config is split into
-// three entries: base config, presets and cue list.
-static bool putJson(Preferences &prefs, const char *key, JsonVariantConst v) {
-    String json;
-    serializeJson(v, json);
-    size_t written = prefs.putBytes(key, json.c_str(), json.length());
-    if (written != json.length()) {
-        Serial.printf("Fehler: '%s' konnte nicht gespeichert werden (%u Bytes)\n", key, (unsigned)json.length());
-        return false;
-    }
-    return true;
+// several entries: base config, presets, cue list, chases and Wi-Fi.
+// Saving happens in two steps: serializeConfig() needs the StateLock (fast, RAM only),
+// writeConfigBlobs() writes the flash without it – so the effect task does not
+// stand still while the flash is busy.
+static void buildConfigDoc(JsonDocument &doc, bool includeWifi);
+
+enum { BLOB_CONFIG, BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI };
+static const char *const BLOB_KEYS[CONFIG_BLOB_COUNT] =
+    {NVS_CONFIG_KEY, NVS_PRESETS_KEY, NVS_CUES_KEY, NVS_CHASES_KEY, NVS_WIFI_KEY};
+
+// Checksum of what is in the NVS per entry (0 = unknown) → unchanged entries are skipped
+static uint32_t storedCrc[CONFIG_BLOB_COUNT] = {0};
+static uint32_t lastSerial = 0;    // counter of serializeConfig() (under StateLock)
+static uint32_t lastWritten = 0;   // counter of the newest written state (under nvsMutex)
+static SemaphoreHandle_t nvsMutex = nullptr;
+
+static uint32_t blobCrc(const String &s) {
+    uint32_t c = crc32_le(0, (const uint8_t *)s.c_str(), s.length());
+    return c ? c : 1;
 }
 
-static bool writeConfigToNVS(JsonDocument &doc) {
-    Preferences prefs;
-    if (!prefs.begin(NVS_NAMESPACE, false)) {
-        Serial.println("Fehler: NVS konnte nicht geöffnet werden");
-        return false;
-    }
-    JsonDocument presets, cues, chases;
-    presets.set(doc["presets"]);
-    cues.set(doc["cues"]);
-    chases.set(doc["chases"]);
+// Splits a complete config doc into the NVS entries
+static void splitConfigDoc(JsonDocument &doc, ConfigBlobs &out) {
+    serializeJson(doc["presets"], out.part[BLOB_PRESETS]);
+    serializeJson(doc["cues"], out.part[BLOB_CUES]);
+    serializeJson(doc["chases"], out.part[BLOB_CHASES]);
+    JsonDocument wifi;
+    wifi["ssid"] = doc["wifi_ssid"] | "";
+    wifi["pass"] = doc["wifi_pass"] | "";
+    serializeJson(wifi, out.part[BLOB_WIFI]);
     doc.remove("presets");
     doc.remove("cues");
     doc.remove("chases");
+    // Wi-Fi stays in "config" too, so that older firmware still finds it
+    serializeJson(doc, out.part[BLOB_CONFIG]);
+    out.serial = ++lastSerial;
+}
 
-    bool ok = putJson(prefs, NVS_PRESETS_KEY, presets.as<JsonVariantConst>());
-    ok = putJson(prefs, NVS_CUES_KEY, cues.as<JsonVariantConst>()) && ok;
-    ok = putJson(prefs, NVS_CHASES_KEY, chases.as<JsonVariantConst>()) && ok;
-    ok = putJson(prefs, NVS_CONFIG_KEY, doc.as<JsonVariantConst>()) && ok;
+void serializeConfig(ConfigBlobs &out) {
+    JsonDocument doc;
+    buildConfigDoc(doc, true);
+    splitConfigDoc(doc, out);
+}
+
+bool writeConfigBlobs(const ConfigBlobs &b) {
+    if (!nvsMutex) return false;
+    xSemaphoreTake(nvsMutex, portMAX_DELAY);
+    // A newer state was already written (e.g. web handler while autosave waited)
+    if ((int32_t)(b.serial - lastWritten) <= 0) {
+        xSemaphoreGive(nvsMutex);
+        return true;
+    }
+    Preferences prefs;
+    if (!prefs.begin(NVS_NAMESPACE, false)) {
+        xSemaphoreGive(nvsMutex);
+        Serial.println("Fehler: NVS konnte nicht geöffnet werden");
+        return false;
+    }
+    bool ok = true;
+    int written = 0;
+    // "config" last: if the flash fails in between, the old config still matches
+    static const int order[CONFIG_BLOB_COUNT] = {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI, BLOB_CONFIG};
+    for (int i : order) {
+        const String &s = b.part[i];
+        uint32_t crc = blobCrc(s);
+        if (crc == storedCrc[i]) continue;
+        size_t n = prefs.putBytes(BLOB_KEYS[i], s.c_str(), s.length());
+        if (n != s.length()) {
+            Serial.printf("Fehler: '%s' konnte nicht gespeichert werden (%u Bytes)\n", BLOB_KEYS[i], (unsigned)s.length());
+            storedCrc[i] = 0;   // State in the NVS unknown → write again next time
+            ok = false;
+        } else {
+            storedCrc[i] = crc;
+            written++;
+        }
+    }
     size_t freeEntries = prefs.freeEntries();
     prefs.end();
-    if (ok) Serial.printf("Config gespeichert (NVS frei: %u Einträge)\n", (unsigned)freeEntries);
+    if (ok) lastWritten = b.serial;
+    xSemaphoreGive(nvsMutex);
+    if (ok) Serial.printf("Config gespeichert (%d Einträge neu geschrieben, NVS frei: %u Einträge)\n",
+                          written, (unsigned)freeEntries);
+    state.saveError = !ok;
     return ok;
+}
+
+// Before a restart: wait for a running flash write and allow no new one
+void blockConfigWrites() {
+    if (nvsMutex) xSemaphoreTake(nvsMutex, pdMS_TO_TICKS(3000));
+}
+
+bool saveConfig() {
+    ConfigBlobs b;
+    serializeConfig(b);
+    return writeConfigBlobs(b);
 }
 
 // ----------------------------------------------------
@@ -351,7 +405,7 @@ String exportConfigJson() {
     JsonDocument doc;
     buildConfigDoc(doc, false); // The Wi-Fi password does not belong in a file lying around
     String json;
-    serializeJsonPretty(doc, json);
+    serializeJson(doc, json);   // compact: half the size, the restore limit is reached later
     return json;
 }
 
@@ -374,7 +428,9 @@ bool importConfigJson(const char *json, size_t len, String &error) {
     doc["auth"]["otaPass"] = state.otaPass;
     doc["auth"]["apPass"] = state.apPass;
 
-    if (!writeConfigToNVS(doc)) {
+    ConfigBlobs blobs;
+    splitConfigDoc(doc, blobs);
+    if (!writeConfigBlobs(blobs)) {
         error = "Speichern fehlgeschlagen";
         return false;
     }
@@ -610,33 +666,50 @@ void saveDefaultConfig() {
 // ----------------------------------------------------
 // Read config from NVS
 // ----------------------------------------------------
-static bool readConfigFromNVS(JsonDocument &doc) {
-    Preferences prefs;
-    if (!prefs.begin(NVS_NAMESPACE, true)) return false; // Namespace does not exist yet
+enum ConfigRead { CONFIG_NONE, CONFIG_OK, CONFIG_DAMAGED };
 
-    size_t len = prefs.getBytesLength(NVS_CONFIG_KEY);
-    bool ok = false;
-    if (len > 0) {
-        std::vector<char> buf(len);
-        prefs.getBytes(NVS_CONFIG_KEY, buf.data(), len);
-        ok = !deserializeJson(doc, buf.data(), len);
-        if (!ok) Serial.println("Fehler: Config im NVS ist beschädigt");
+// Reads one NVS entry as JSON and remembers its checksum (for "unchanged → skip")
+static bool readBlob(Preferences &prefs, int idx, JsonDocument &out) {
+    size_t n = prefs.getBytesLength(BLOB_KEYS[idx]);
+    if (n == 0) return false;
+    std::vector<char> buf(n);
+    if (prefs.getBytes(BLOB_KEYS[idx], buf.data(), n) != n) return false;
+    if (deserializeJson(out, buf.data(), n)) {
+        Serial.printf("Fehler: '%s' im NVS ist beschädigt\n", BLOB_KEYS[idx]);
+        return false;
     }
+    uint32_t c = crc32_le(0, (const uint8_t *)buf.data(), n);
+    storedCrc[idx] = c ? c : 1;
+    return true;
+}
 
-    // Presets and cue list are stored in their own entries (older versions: in "config")
-    const char *keys[3] = {NVS_PRESETS_KEY, NVS_CUES_KEY, NVS_CHASES_KEY};
-    for (const char *key : keys) {
-        if (!ok || doc[key].is<JsonArray>()) continue;
-        size_t n = prefs.getBytesLength(key);
-        if (n == 0) continue;
-        std::vector<char> buf(n);
-        prefs.getBytes(key, buf.data(), n);
+static ConfigRead readConfigFromNVS(JsonDocument &doc) {
+    Preferences prefs;
+    if (!prefs.begin(NVS_NAMESPACE, true)) return CONFIG_NONE; // Namespace does not exist yet
+
+    ConfigRead result = CONFIG_NONE;
+    if (prefs.getBytesLength(NVS_CONFIG_KEY) > 0)
+        result = readBlob(prefs, BLOB_CONFIG, doc) ? CONFIG_OK : CONFIG_DAMAGED;
+    if (result == CONFIG_DAMAGED) doc.clear();
+
+    // Presets, cue list and chases are stored in their own entries (older versions: in "config").
+    // Also read when "config" is damaged – they are independent of it.
+    for (int idx : {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES}) {
+        if (result == CONFIG_NONE) break;
+        if (doc[BLOB_KEYS[idx]].is<JsonArray>()) continue;
         JsonDocument part;
-        if (!deserializeJson(part, buf.data(), n)) doc[key] = part;
-        else Serial.printf("Fehler: '%s' im NVS ist beschädigt\n", key);
+        if (readBlob(prefs, idx, part)) doc[BLOB_KEYS[idx]] = part;
+    }
+    // Wi-Fi: own entry since v1.2 (older versions: only in "config")
+    if (result != CONFIG_NONE) {
+        JsonDocument wifi;
+        if (readBlob(prefs, BLOB_WIFI, wifi) && !doc["wifi_ssid"].is<const char*>()) {
+            doc["wifi_ssid"] = wifi["ssid"] | "";
+            doc["wifi_pass"] = wifi["pass"] | "";
+        }
     }
     prefs.end();
-    return ok;
+    return result;
 }
 
 // One-time migration of the old /config.json from LittleFS
@@ -664,13 +737,20 @@ void loadConfig() {
 
     JsonDocument doc;
     bool migrated = false;
-    if (!readConfigFromNVS(doc)) {
+    ConfigRead read = readConfigFromNVS(doc);
+    if (read == CONFIG_NONE) {
         migrated = readLegacyConfig(doc);
         if (!migrated) {
             saveDefaultConfig();
             if (LittleFS.exists(LEGACY_CONFIG)) LittleFS.remove(LEGACY_CONFIG);
             return;
         }
+    }
+    // Damaged base config: defaults for it, but keep presets, cue list, chases and
+    // Wi-Fi (separate entries). The damaged entry is only overwritten at the next save.
+    if (read == CONFIG_DAMAGED) {
+        state.loadWarning = true;
+        Serial.println("Config beschädigt → Grundeinstellungen, Presets/Cues/Chases/WLAN bleiben");
     }
 
     // Load fixtures
@@ -882,6 +962,7 @@ void loadConfig() {
 // ----------------------------------------------------
 void initState() {
     if (!stateMutex) stateMutex = xSemaphoreCreateMutex();
+    if (!nvsMutex) nvsMutex = xSemaphoreCreateMutex();
     memset(state.dmx, 0, 512);
     loadConfig();
 }

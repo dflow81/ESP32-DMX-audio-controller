@@ -37,6 +37,8 @@
         <div id="netBadge" class="net-badge" style="display:none;">PC-Steuerung aktiv (Art-Net/sACN) – Effekte pausiert</div>
         <div id="standbyBadge" class="net-badge" style="display:none;">Standby – keine Musik erkannt</div>
         <div id="syncBadge" class="net-badge" style="display:none;"></div>
+        <div id="saveBadge" class="net-badge" style="display:none; color: var(--warn);">Speichern im Controller fehlgeschlagen – wird automatisch erneut versucht. Bis dahin gehen Änderungen bei einem Neustart verloren.</div>
+        <div id="loadBadge" class="net-badge" style="display:none; color: var(--warn);">Die Grundeinstellungen waren beschädigt und wurden zurückgesetzt. Presets, Cues, Lauflichter und WLAN sind erhalten – bitte Lampen prüfen oder ein Backup einspielen.</div>
         <div class="tap-row">
             <button id="tapBtn" class="btn-tap">TAP</button>
             <button id="lockBtn" class="btn-lock" onclick="toggleBpmLock()">BPM fest</button>

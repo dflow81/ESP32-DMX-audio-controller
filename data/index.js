@@ -206,6 +206,8 @@ function showStatus(data) {
     }
     if (data.fog !== undefined) document.getElementById("fogBtn").classList.toggle("on", data.fog);
     if (data.cueRunning !== undefined) showCueState(data.cueRunning, data.cueIndex);
+    if (data.saveError !== undefined) document.getElementById("saveBadge").style.display = data.saveError ? "" : "none";
+    if (data.loadWarning !== undefined) document.getElementById("loadBadge").style.display = data.loadWarning ? "" : "none";
     if (data.netActive !== undefined) {
         document.getElementById("netBadge").style.display = data.netActive ? "" : "none";
     }

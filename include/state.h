@@ -150,6 +150,8 @@ struct ControllerState {
     bool dimmable[512];          // Precomputed: channel is dimmed by the master
     int numChannels = 0;
     volatile bool otaActive = false; // OTA update/restore running → stop writing to flash
+    volatile bool saveError = false;   // last save to flash failed (is retried)
+    bool loadWarning = false;          // config was damaged at boot → base settings reset
     volatile bool dmxReinit = false; // Web UI requests a restart of the DMX interface
     std::vector<Fixture> fixtures;
     std::map<String, FixtureDefinition> fixtureTypes;
@@ -381,7 +383,16 @@ struct StateLock {
 void initState();
 void loadDefaultFixtureTypes();
 void updateDMXChannelCount();
-void saveConfig();
+// Config as JSON text, split into the NVS entries (config, presets, cues, chases, wifi)
+#define CONFIG_BLOB_COUNT 5
+struct ConfigBlobs {
+    String part[CONFIG_BLOB_COUNT];
+    uint32_t serial = 0;   // order: an older state never overwrites a newer one
+};
+void serializeConfig(ConfigBlobs &out);       // caller holds the StateLock
+bool writeConfigBlobs(const ConfigBlobs &b);  // without StateLock; only changed entries
+bool saveConfig();                            // caller holds the StateLock; both steps
+void blockConfigWrites();                     // before a restart (never released)
 void saveDefaultConfig();
 void loadConfig();
 void markConfigDirty();
@@ -391,7 +402,8 @@ String exportConfigJson();
 // Restore: validates the JSON and writes it to NVS (Wi-Fi credentials are kept).
 // A restart is needed afterwards; until then nothing is saved anymore.
 bool importConfigJson(const char *json, size_t len, String &error);
-void handleAutoSave();
+bool takeAutoSave(ConfigBlobs &out);        // effect task, holding the StateLock
+void finishAutoSave(const ConfigBlobs &b);  // effect task, after the StateLock
 
 // Restarts the ESP after delayMs (executed in loop() so HTTP responses still go out)
 void scheduleRestart(unsigned long delayMs);

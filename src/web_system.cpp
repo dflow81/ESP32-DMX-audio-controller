@@ -1,4 +1,5 @@
 // System: Wi-Fi, backup/restore, load, DMX monitor
+#include <nvs.h>
 #include "web.h"
 #include "web_util.h"
 #include "state.h"
@@ -72,24 +73,29 @@ void registerSystemRoutes() {
             req->send(400, "text/plain", "Ungültige SSID");
             return;
         }
+        bool saved;
         {
             StateLock lock;
             state.wifi_ssid = ssid;
             state.wifi_pass = doc["pass"] | "";
-            saveConfig();
+            saved = saveConfig();
         }
+        // Not stored → no restart, otherwise the device would come up with the old network
+        if (!saved) { req->send(500, "text/plain", "Speichern fehlgeschlagen"); return; }
         req->send(200, "text/plain", "OK");
         scheduleRestart(1500);
     });
 
     // API: delete Wi-Fi credentials → restart in access point mode
     server.on("/api/clearWifi", HTTP_POST, [](AsyncWebServerRequest *req){
+        bool saved;
         {
             StateLock lock;
             state.wifi_ssid = "";
             state.wifi_pass = "";
-            saveConfig();
+            saved = saveConfig();
         }
+        if (!saved) { req->send(500, "text/plain", "Speichern fehlgeschlagen"); return; }
         req->send(200, "text/plain", "OK");
         scheduleRestart(1500);
     });
@@ -134,6 +140,13 @@ void registerSystemRoutes() {
         doc["heapFree"] = ESP.getFreeHeap();
         doc["heapMin"]  = ESP.getMinFreeHeap();
         doc["heapBlock"] = ESP.getMaxAllocHeap();   // largest free block (TLS needs ~16 KB at once)
+        nvs_stats_t nvs;                              // settings memory (20 KB, 32-byte entries)
+        if (nvs_get_stats(NULL, &nvs) == ESP_OK) {
+            JsonObject n = doc["nvs"].to<JsonObject>();
+            n["used"] = nvs.used_entries;
+            n["free"] = nvs.free_entries;
+            n["total"] = nvs.total_entries;
+        }
         String json;
         serializeJson(doc, json);
         req->send(200, "application/json", json);
@@ -173,7 +186,7 @@ void registerSystemRoutes() {
         }, NULL,
         [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total){
             if (!adminLoginOk(req)) return;
-            const char *body = collectBody(req, data, len, index, total);
+            const char *body = collectBody(req, data, len, index, total, MAX_RESTORE_BODY);
             if (!body) return;
 
             String error;
