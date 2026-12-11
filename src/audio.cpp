@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <driver/i2s.h>
+#include <driver/periph_ctrl.h>
+#include <esp_system.h>
 #include <arduinoFFT.h>
 #include "state.h"
 #include "audio.h"
@@ -293,6 +295,15 @@ static void updateSpectrum() {
     }
 }
 
+// A software restart does not reset the I2S unit: its DMA keeps writing microphone
+// data into RAM – also while the bootloader is loading itself into that RAM. If the
+// DMA buffers happened to lie there, the bootloader got corrupted and hung until its
+// watchdog fired after 9 s (and a fresh firmware update was then rolled back).
+// So: reset I2S (incl. DMA) before every restart.
+static void stopI2SForRestart() {
+    periph_module_reset(PERIPH_I2S0_MODULE);
+}
+
 void setupI2S() {
     const i2s_config_t i2s_config = {
         .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
@@ -310,6 +321,7 @@ void setupI2S() {
     };
     i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL);
     i2s_set_pin(I2S_NUM_0, &pin_config);
+    esp_register_shutdown_handler(stopI2SForRestart);
 }
 
 void taskAudio(void *pv) {
