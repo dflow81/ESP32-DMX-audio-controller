@@ -331,11 +331,11 @@ function renderFixtures(a) {
         down.onclick = () => moveFixture(i, 1);
         const find = el("button", { textContent: "Finden", disabled: dirty,
                                     title: dirty ? "Erst speichern" : "Lampe blinkt 5 s" });
-        find.onclick = () => fetch("/api/identify?id=" + i).then(() => toast("Lampe blinkt 5 s"));
+        find.onclick = () => api("/api/identify?id=" + i).then(r => r && toast("Lampe blinkt 5 s"));
         const test = el("button", { textContent: "Test", disabled: dirty,
                                     title: dirty ? "Erst speichern" : "Farbtest: Rot, Grün, Blau, Weiß, alles – je 1 s" });
-        test.onclick = () => fetch("/api/identify?mode=test&id=" + i)
-            .then(() => toast("Farbtest: Rot → Grün → Blau → Weiß → alles (2×)"));
+        test.onclick = () => api("/api/identify?mode=test&id=" + i)
+            .then(r => r && toast("Farbtest: Rot → Grün → Blau → Weiß → alles (2×)"));
         const dup = el("button", { textContent: "Kopie", title: "Duplizieren" });
         dup.onclick = () => duplicateFixture(i);
         const del = el("button", { className: "btn-icon btn-danger", textContent: "✕", title: "Löschen" });
@@ -619,6 +619,7 @@ async function loadConfig() {
     try {
         const res = await fetch("/api/getConfig");
         config = await res.json();
+        syncRev(config);
         config.fixtures = (config.fixtures || []).map(f => ({ name: f.name, start: f.start, type: f.type, group: f.group || 0 }));
         config.fixtureTypes = config.fixtureTypes || {};
         savedSnapshot = snapshot();
@@ -642,8 +643,18 @@ async function saveConfig() {
     const res = await fetch("/api/saveConfig", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fixtures: config.fixtures, fixtureTypes: config.fixtureTypes })
+        // fixRev: the controller refuses if the list was saved elsewhere since loading
+        body: JSON.stringify({ fixtures: config.fixtures, fixtureTypes: config.fixtureTypes, rev: config.fixRev })
     }).catch(() => null);
+    if (res && res.status === 409) {
+        if (confirm("Die Lampenliste wurde inzwischen auf einem anderen Gerät geändert.\n\n" +
+                    "OK = die aktuelle Liste laden (deine Änderungen hier gehen verloren)\n" +
+                    "Abbrechen = hier weiterbearbeiten")) {
+            resetTypeForm();
+            loadConfig();
+        }
+        return;
+    }
     if (!res || !res.ok) return toast("Fehler beim Speichern.", true);
     toast("Gespeichert und übernommen");
     await loadConfig();
@@ -662,11 +673,19 @@ window.addEventListener("beforeunload", e => {
 // Fog: saved immediately (independent of the fixture list)
 function saveFog() {
     const v = id => parseInt(document.getElementById(id).value) || 0;
-    fetch(`/api/settings?fogChannel=${v("fogChannel")}&fogLevel=${v("fogLevel")}` +
-          `&fogDropSec=${v("fogDropSec")}&fogIntervalMin=${v("fogIntervalMin")}&fogIntervalSec=${v("fogIntervalSec")}`)
-        .then(r => toast(r.ok ? "Gespeichert" : "Fehler beim Speichern.", !r.ok));
+    api(`/api/settings?fogChannel=${v("fogChannel")}&fogLevel=${v("fogLevel")}` +
+          `&fogDropSec=${v("fogDropSec")}&fogIntervalMin=${v("fogIntervalMin")}&fogIntervalSec=${v("fogIntervalSec")}`,
+        undefined, "Fehler beim Speichern.").then(r => { if (r) toast("Gespeichert"); });
     renderAll();
 }
+
+// Changed on another device: without own unsaved changes just show the current state,
+// otherwise only warn (saving would then be refused, see saveConfig)
+const syncRev = watchRev((now, before) => {
+    if (!isDirty()) { loadConfig(); return; }
+    if (now.fixRev !== before.fixRev)
+        toast("Achtung: Die Lampenliste wurde auf einem anderen Gerät geändert", true);
+});
 
 buildChannelFields();
 fillTemplates();

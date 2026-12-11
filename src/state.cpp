@@ -121,7 +121,7 @@ void applyPresetData(const Preset &p, bool persist) {
         else state.palette.on = false;
     }
     state.fadeRequest = true;
-    if (persist) markConfigDirty();
+    if (persist) markStructureChanged();   // preset recalled by hand: palette, groups … changed
 }
 
 void applyPreset(int index, bool persist) {

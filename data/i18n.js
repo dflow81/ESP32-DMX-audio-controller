@@ -9,6 +9,15 @@
         // --- Navigation, shared ---
         "Live": "Live", "System": "System", "Gespeichert": "Saved", "Fehler:": "Error:", "Abbrechen": "Cancel",
         "Bearbeiten": "Edit", "Verwerfen": "Discard", "Ungespeicherte Änderungen": "Unsaved changes",
+        "Der Controller hat die Aktion abgelehnt.": "The controller refused the action.",
+        "Keine Verbindung zum Controller.": "No connection to the controller.",
+        "Die Liste wurde inzwischen geändert – bitte neu versuchen": "The list was changed in the meantime – please try again",
+        "Die Lampenliste wurde inzwischen woanders geändert": "The lamp list was changed elsewhere in the meantime",
+        "Achtung: Die Lampenliste wurde auf einem anderen Gerät geändert": "Note: the lamp list was changed on another device",
+        "Die Lampenliste wurde inzwischen auf einem anderen Gerät geändert. OK = die aktuelle Liste laden (deine Änderungen hier gehen verloren) Abbrechen = hier weiterbearbeiten":
+            "The lamp list was changed on another device in the meantime.\n\nOK = load the current list (your changes here are lost)\nCancel = keep editing here",
+        "Cue entfernen": "Remove cue", "Preset löschen": "Delete preset", "Position löschen": "Delete position",
+        "Test konnte nicht starten": "Test could not start", "Fehler beim Beenden!": "Error while stopping!",
 
         // --- Live page ---
         "Farbe & Stimmung": "Color & mood", "Musik": "Music", "Strobe & Weiß": "Strobe & white",
@@ -498,14 +507,21 @@
         return lead + out + trail;
     }
 
+    // Names the user typed (presets, lamps, positions …) are marked with data-noi18n
+    function userText(node) {
+        const el = node.nodeType === 1 ? node : node.parentElement;
+        return !!(el && el.closest && el.closest("[data-noi18n]"));
+    }
+
     function translateNode(node) {
+        if (userText(node)) return;
         if (node.nodeType === 3) {
             const v = keepSpaces(node.nodeValue);
             if (v !== node.nodeValue) node.nodeValue = v;
             return;
         }
         if (node.nodeType !== 1 || node.tagName === "SCRIPT" || node.tagName === "STYLE") return;
-        for (const a of ["placeholder", "title", "alt"]) {
+        for (const a of ["placeholder", "title", "alt", "aria-label"]) {
             if (node.hasAttribute(a)) {
                 const v = keepSpaces(node.getAttribute(a));
                 if (v !== node.getAttribute(a)) node.setAttribute(a, v);

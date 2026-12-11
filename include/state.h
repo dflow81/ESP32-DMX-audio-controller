@@ -150,6 +150,8 @@ struct ControllerState {
     bool dimmable[512];          // Precomputed: channel is dimmed by the master
     int numChannels = 0;
     volatile bool otaActive = false; // OTA update/restore running → stop writing to flash
+    volatile uint32_t rev = 0;      // counts changes to lists/settings → other browsers reload
+    volatile uint32_t fixRev = 0;   // counts changes to the fixture list (stale-save protection)
     volatile bool saveError = false;   // last save to flash failed (is retried)
     bool loadWarning = false;          // config was damaged at boot → base settings reset
     volatile bool dmxReinit = false; // Web UI requests a restart of the DMX interface
@@ -396,6 +398,7 @@ void blockConfigWrites();                     // before a restart (never release
 void saveDefaultConfig();
 void loadConfig();
 void markConfigDirty();
+void markStructureChanged();   // like markConfigDirty + other browsers reload their lists
 
 // Backup: current config as JSON (without Wi-Fi credentials)
 String exportConfigJson();

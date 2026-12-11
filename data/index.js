@@ -86,6 +86,7 @@ function drawCircle() {
 
 function loadConfig() {
     fetch("/api/getConfig").then(r => r.json()).then(data => {
+        if (data.rev !== undefined) knownRev = data.rev;
         darkInfo.fixtures = (data.fixtures || []).length;
         darkInfo.schedStart = data.schedule ? data.schedule.start : "";
         if(!isDragging) {
@@ -151,26 +152,64 @@ function loadConfig() {
 }
 
 // --- Live status: via WebSocket (immediately on every beat), polling only as fallback ---
-let pollTimer = null;
+// A hidden tab (other app, screen off) closes the connection: it would only fill
+// the controller's send queue. When it becomes visible again it reconnects at once.
+let pollTimer = null, liveWs = null, reconnectTimer = null;
 function connectLive() {
+    clearTimeout(reconnectTimer);
+    if (document.hidden || liveWs) return;
     const ws = new WebSocket(`ws://${location.host}/ws`);
+    liveWs = ws;
     ws.onopen = () => {
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     };
     ws.onmessage = e => showStatus(JSON.parse(e.data));
     ws.onclose = () => {
+        if (liveWs === ws) liveWs = null;
+        if (document.hidden) return;
         // Connection lost (e.g. restart): poll meanwhile and reconnect every 3 s
         if (!pollTimer) pollTimer = setInterval(updateStatus, 200);
-        setTimeout(connectLive, 3000);
+        reconnectTimer = setTimeout(connectLive, 3000);
     };
 }
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        clearTimeout(reconnectTimer);
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        if (liveWs) { const ws = liveWs; liveWs = null; ws.close(); }
+    } else {
+        connectLive();
+        updateStatus();   // show the current state right away
+    }
+});
 
+let statusBusy = false;   // only one request at a time (weak Wi-Fi: don't pile up)
 function updateStatus() {
-    fetch("/api/status").then(r => r.json()).then(showStatus).catch(() => {});
+    if (statusBusy) return;
+    statusBusy = true;
+    fetch("/api/status").then(r => r.json()).then(showStatus).catch(() => {}).finally(() => statusBusy = false);
+}
+
+// --- Changes from another device (other phone, MQTT, buttons): reload the lists ---
+// The controller counts every change to presets, cues, groups, settings … ("rev").
+let knownRev = null, revTimer = null;
+function checkRev(rev) {
+    if (rev === undefined || knownRev === null || rev === knownRev) return;
+    clearTimeout(revTimer);
+    revTimer = setTimeout(reloadAfterChange, 600);
+}
+function reloadAfterChange() {
+    const a = document.activeElement;
+    const typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== "range";
+    if (isDragging || typing) { revTimer = setTimeout(reloadAfterChange, 1500); return; }
+    loadConfig();   // sets knownRev
+    loadPresets();
+    if (!cuesDirty) loadCues();   // never discard unsaved cue edits
 }
 
 let shownPreset = -1;
 function showStatus(data) {
+    checkRev(data.rev);
     // Sync effect library and presets with the actual state
     if (data.effect !== undefined && data.effect !== currentEffect) setEffect(data.effect, false);
     if (data.preset !== undefined && data.preset !== shownPreset) {
@@ -232,7 +271,7 @@ function tap() {
 function toggleBpmLock() {
     const on = !document.getElementById("lockBtn").classList.contains("on");
     document.getElementById("lockBtn").classList.toggle("on", on);
-    fetch("/api/bpmLock?on=" + (on ? 1 : 0));
+    api("/api/bpmLock?on=" + (on ? 1 : 0));
 }
 
 // --- Effects on beat ---
@@ -246,7 +285,7 @@ function saveBeatSync() {
     updateSyncUi();
     const sync = document.getElementById("beatSync").checked ? 1 : 0;
     const div = document.getElementById("stepsPerBeat").value;
-    fetch(`/api/settings?beatSync=${sync}&stepsPerBeat=${div}`);
+    api(`/api/settings?beatSync=${sync}&stepsPerBeat=${div}`);
 }
 
 // --- Drop reaction ---
@@ -260,20 +299,22 @@ function fillPresetSelects(list) {
     const sb = document.getElementById("standbyPreset");
     sb.innerHTML = "";
     sb.appendChild(new Option("nur dimmen (20 %)", ""));
-    list.forEach(p => sb.appendChild(new Option(p.name, p.name)));
+    list.forEach(p => sb.appendChild(userOption(p.name)));
     sb.value = standbyPresetName;
     renderCues();
+}
+
+// <option> with a name the user typed (never translated)
+function userOption(text, value = text) {
+    const o = new Option(text, value);
+    o.dataset.noi18n = "";
+    return o;
 }
 
 function fillDropPresets(list) {
     const sel = document.getElementById("dropPreset");
     sel.innerHTML = "";
-    list.forEach(p => {
-        const opt = document.createElement("option");
-        opt.value = p.name;
-        opt.textContent = p.name;
-        sel.appendChild(opt);
-    });
+    list.forEach(p => sel.appendChild(userOption(p.name)));
     if (dropPresetName) sel.value = dropPresetName;
 }
 
@@ -289,7 +330,7 @@ function saveDropAction() {
     const preset = document.getElementById("dropPreset").value || "";
     if (action === "3" && !preset) alert("Zuerst ein Preset speichern, das beim Drop aufgerufen werden soll.");
     dropPresetName = preset;
-    fetch(`/api/settings?dropAction=${action}&dropPreset=${encodeURIComponent(preset)}`);
+    api(`/api/settings?dropAction=${action}&dropPreset=${encodeURIComponent(preset)}`);
 }
 
 // --- Auto show ---
@@ -297,7 +338,7 @@ function saveAutoShow() {
     const on = document.getElementById("autoShow").checked ? 1 : 0;
     const smart = document.getElementById("autoShowSmart").checked ? 1 : 0;
     const beats = document.getElementById("showBeats").value;
-    fetch(`/api/settings?autoShow=${on}&showBeats=${beats}&autoShowSmart=${smart}`);
+    api(`/api/settings?autoShow=${on}&showBeats=${beats}&autoShowSmart=${smart}`);
 }
 
 const ENERGY_NAMES = ["egal", "ruhig", "mittel", "wild"];
@@ -308,18 +349,19 @@ function fmtFade(ms) {
     return ms === 0 ? "hart" : (ms / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " s";
 }
 
-function saveFx() {
-    const v = id => document.getElementById(id).value;
-    fetch(`/api/settings?fadeMs=${v("fadeMs")}&fxWidth=${v("fxWidth")}&fxIntensity=${v("fxIntensity")}`);
+// Each slider sends only its own value (otherwise a stale value of another slider
+// would overwrite what someone changed on another device meanwhile)
+function saveFx(id) {
+    api(`/api/settings?${id}=${document.getElementById(id).value}`);
 }
 
 function saveLevelDim() {
     const on = document.getElementById("levelDim").checked ? 1 : 0;
-    fetch(`/api/settings?levelDim=${on}&levelDimDepth=${document.getElementById("levelDimDepth").value}`);
+    api(`/api/settings?levelDim=${on}&levelDimDepth=${document.getElementById("levelDimDepth").value}`);
 }
 
 function scheduleOverride() {
-    fetch("/api/scheduleOverride?on=1");
+    api("/api/scheduleOverride?on=1");
 }
 
 // --- "Why is it dark?": prominent hint with the reason and a button to fix it ---
@@ -380,6 +422,7 @@ function buildStage(cfg) {
         if (def.offsetPan >= 0) lamp.appendChild(dot);
         const name = document.createElement("div");
         name.className = "stage-name";
+        name.dataset.noi18n = "";
         name.textContent = fx.name;
         el.append(lamp, name);
         box.appendChild(el);
@@ -409,10 +452,12 @@ function drawStage(data) {
     });
 }
 
+let dmxBusy = false;   // only one request at a time (weak Wi-Fi: don't pile up)
 setInterval(() => {
-    if (document.hidden || !document.getElementById("stageCard").open || !stageItems.length) return;
+    if (dmxBusy || document.hidden || !document.getElementById("stageCard").open || !stageItems.length) return;
+    dmxBusy = true;
     fetch("/api/dmx", { cache: "no-store" }).then(r => r.arrayBuffer())
-        .then(buf => drawStage(new Uint8Array(buf))).catch(() => {});
+        .then(buf => drawStage(new Uint8Array(buf))).catch(() => {}).finally(() => dmxBusy = false);
 }, 150);
 
 // --- Spectrum ---
@@ -486,7 +531,7 @@ function setupHoldButton(id, url, canStart) {
 }
 
 function saveFogOnDrop() {
-    fetch("/api/settings?fogOnDrop=" + (document.getElementById("fogOnDrop").checked ? 1 : 0));
+    api("/api/settings?fogOnDrop=" + (document.getElementById("fogOnDrop").checked ? 1 : 0));
 }
 
 // --- Microphone calibration ---
@@ -548,7 +593,7 @@ function savePalette() {
     const on = document.getElementById("paletteOn").checked ? 1 : 0;
     const n = document.getElementById("paletteSize").value;
     const cols = [...Array(PALETTE_MAX).keys()].map(i => document.getElementById("pal" + i).value).join(",");
-    fetch(`/api/settings?paletteOn=${on}&paletteSize=${n}&palette=${encodeURIComponent(cols)}`);
+    api(`/api/settings?paletteOn=${on}&paletteSize=${n}&palette=${encodeURIComponent(cols)}`);
 }
 
 // --- Groups ---
@@ -561,7 +606,7 @@ function showGroups(groups, fixtures) {
         const count = fixtures.filter(f => f.group === nr).length;
         if (count === 0) return;
         any = true;
-        const send = params => fetch(`/api/setGroup?g=${nr}&` + params);
+        const send = params => api(`/api/setGroup?g=${nr}&` + params);
 
         const row = document.createElement("div");
         row.className = "group-row";
@@ -604,16 +649,18 @@ function showGroups(groups, fixtures) {
 function saveStandby() {
     const min = document.getElementById("standbyMin").value;
     standbyPresetName = document.getElementById("standbyPreset").value;
-    fetch(`/api/settings?standbyMin=${min}&standbyPreset=${encodeURIComponent(standbyPresetName)}`);
+    api(`/api/settings?standbyMin=${min}&standbyPreset=${encodeURIComponent(standbyPresetName)}`);
 }
 
 // --- Cue list ---
 let cues = [];
 let cueRunning = false, cueIndex = -1;
+let cuesDirty = false;   // edited here but not saved yet
 
 function loadCues() {
     fetch("/api/cues").then(r => r.json()).then(data => {
         cues = data.cues || [];
+        cuesDirty = false;
         document.getElementById("cueLoop").checked = !!data.loop;
         renderCues();
         showCueState(data.running, data.index);
@@ -637,25 +684,27 @@ function renderCues() {
         nr.textContent = i + 1;
 
         const sel = document.createElement("select");
-        presetNames.forEach(n => sel.appendChild(new Option(n, n)));
+        presetNames.forEach(n => sel.appendChild(userOption(n)));
         if (c.preset && !presetNames.includes(c.preset)) sel.appendChild(new Option(c.preset + " (fehlt)", c.preset));
         sel.value = c.preset;
-        sel.onchange = () => c.preset = sel.value;
+        sel.onchange = () => { c.preset = sel.value; cuesDirty = true; };
 
         const dur = document.createElement("input");
         dur.type = "number"; dur.min = 1; dur.max = 9999; dur.value = c.dur;
-        dur.onchange = () => c.dur = Math.max(1, parseInt(dur.value) || 1);
+        dur.onchange = () => { c.dur = Math.max(1, parseInt(dur.value) || 1); cuesDirty = true; };
 
         const unit = document.createElement("select");
         unit.appendChild(new Option("Beats", "1"));
         unit.appendChild(new Option("Sek.", "0"));
         unit.value = c.beats ? "1" : "0";
-        unit.onchange = () => c.beats = unit.value === "1";
+        unit.onchange = () => { c.beats = unit.value === "1"; cuesDirty = true; };
 
         const del = document.createElement("button");
         del.className = "preset-del";
         del.textContent = "✕";
-        del.onclick = () => { cues.splice(i, 1); renderCues(); };
+        del.title = "Cue entfernen";
+        del.setAttribute("aria-label", "Cue entfernen");
+        del.onclick = () => { cues.splice(i, 1); cuesDirty = true; renderCues(); };
 
         row.append(nr, sel, dur, unit, del);
         box.appendChild(row);
@@ -666,25 +715,30 @@ function addCue() {
     if (presetNames.length === 0) return alert("Bitte zuerst Presets speichern.");
     if (cues.length >= 32) return alert("Maximal 32 Cues.");
     cues.push({ preset: presetNames[0], dur: 16, beats: true });
+    cuesDirty = true;
     renderCues();
 }
 
 function saveCues() {
-    fetch("/api/saveCues", {
+    api("/api/saveCues", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(cues)
-    }).then(r => alert(r.ok ? "Cue-Liste gespeichert." : "Fehler beim Speichern."));
+    }, "Fehler beim Speichern.").then(r => {
+        if (!r) return;
+        cuesDirty = false;
+        toast("Cue-Liste gespeichert.");
+    });
 }
 
 function saveCueLoop() {
-    fetch("/api/settings?cueLoop=" + (document.getElementById("cueLoop").checked ? 1 : 0));
+    api("/api/settings?cueLoop=" + (document.getElementById("cueLoop").checked ? 1 : 0));
 }
 
 function cueAction(action) {
     if (action === "start" && cues.length === 0) return alert("Die Cue-Liste ist leer.");
-    fetch("/api/cue?action=" + action).then(() => {
-        if (action === "start") document.getElementById("autoShow").checked = false;
+    api("/api/cue?action=" + action).then(r => {
+        if (r && action === "start") document.getElementById("autoShow").checked = false;
     });
 }
 
@@ -694,14 +748,16 @@ function showCueState(running, index) {
     const txt = running ? `läuft – Cue ${index + 1} von ${cues.length}` : "";
     document.getElementById("cueState").textContent = txt;
     document.getElementById("cueStateHead").textContent = txt;   // also visible when the section is collapsed
-    renderCues();
+    // Only move the highlight – rebuilding the rows would close a list someone is just choosing in
+    document.querySelectorAll("#cueRows .cue-row").forEach((row, i) =>
+        row.classList.toggle("active", running && i === index));
 }
 
 // --- Blackout ---
 function toggleBlackout() {
     const on = !document.getElementById("blackoutBtn").classList.contains("on");
     document.getElementById("blackoutBtn").classList.toggle("on", on);
-    fetch("/api/blackout?on=" + (on ? 1 : 0));
+    api("/api/blackout?on=" + (on ? 1 : 0));
 }
 
 // --- Presets ---
@@ -723,20 +779,24 @@ function loadPresets() {
             btn.dataset.id = p.id;
             btn.style.borderLeftColor = p.color;
             btn.textContent = p.name;
+            btn.dataset.noi18n = "";
             btn.title = `${p.effect}, Speed ${p.speed} ms, Master ${p.master}`;
-            btn.onclick = () => loadPreset(p.id);
+            btn.onclick = () => loadPreset(p.id, p.name);
 
             const del = document.createElement("button");
             del.className = "preset-del";
             del.textContent = "✕";
             del.title = "Löschen";
+            del.setAttribute("aria-label", "Preset löschen");
             del.onclick = () => deletePreset(p.id, p.name);
 
             const en = document.createElement("button");
             en.className = "preset-energy e" + (p.energy || 0);
             en.textContent = p.energy ? "⚡" + ["", "1", "2", "3"][p.energy] : "⚡";
             en.title = "Energie: " + ENERGY_NAMES[p.energy || 0] + " (tippen zum Ändern)";
-            en.onclick = () => fetch(`/api/presetEnergy?id=${p.id}&e=${((p.energy || 0) + 1) % 4}`).then(loadPresets);
+            en.setAttribute("aria-label", en.title);
+            en.onclick = () => api(`/api/presetEnergy?id=${p.id}&name=${encodeURIComponent(p.name)}&e=${((p.energy || 0) + 1) % 4}`)
+                .then(loadPresets);
 
             item.append(btn, en, del);
             box.appendChild(item);
@@ -750,8 +810,10 @@ function markActivePreset() {
         b.classList.toggle("active", parseInt(b.dataset.id) === shownPreset));
 }
 
-function loadPreset(id) {
-    fetch("/api/loadPreset?id=" + id).then(() => loadConfig());
+// The name goes along: if the list changed on another device meanwhile, the controller
+// refuses (409) instead of recalling/deleting a different preset
+function loadPreset(id, name) {
+    api(`/api/loadPreset?id=${id}&name=${encodeURIComponent(name)}`).then(r => r ? loadConfig() : loadPresets());
 }
 
 function savePreset() {
@@ -762,18 +824,18 @@ function savePreset() {
         if (!r.ok) return alert(await r.text());
         input.value = "";
         loadPresets();
-    });
+    }).catch(() => toast("Keine Verbindung zum Controller.", true));
 }
 
 function deletePreset(id, name) {
     if (!confirm(`Preset "${name}" löschen?`)) return;
-    fetch("/api/deletePreset?id=" + id).then(() => loadPresets());
+    api(`/api/deletePreset?id=${id}&name=${encodeURIComponent(name)}`).then(() => loadPresets());
 }
 
 function previewMaster(v) { document.getElementById("masterVal").textContent = v; }
-function saveMaster(v) { fetch("/api/setMaster?value=" + v); }
+function saveMaster(v) { api("/api/setMaster?value=" + v); }
 function previewThreshold(v) { document.getElementById("thresholdVal").textContent = v; }
-function saveThreshold(v) { fetch("/api/setThreshold?value=" + v); }
+function saveThreshold(v) { api("/api/setThreshold?value=" + v); }
 // Strobe button: while pressed send "on" every 250 ms (the ESP stops after 600 ms without signal)
 let strobeTimer = null;
 function strobeStart(e) {
@@ -798,11 +860,25 @@ function setupStrobeButton() {
     window.addEventListener("blur", strobeStop);
 }
 
-function saveDrop(on) { fetch("/api/setDrop?on=" + (on ? 1 : 0)); }
+function saveDrop(on) { api("/api/setDrop?on=" + (on ? 1 : 0)); }
+
+// Sends at most every `ms` while something is moved, and always the last value
+// (otherwise every slider/wheel step is one request – too much for the ESP)
+function throttle(fn, ms) {
+    let last = 0, timer = null, args = null;
+    return (...a) => {
+        args = a;
+        const wait = last + ms - Date.now();
+        if (wait <= 0) { clearTimeout(timer); timer = null; last = Date.now(); fn(...args); }
+        else if (!timer) timer = setTimeout(() => { timer = null; last = Date.now(); fn(...args); }, wait);
+    };
+}
+
+const sendTimer = throttle(t => fetch("/api/setTimer?ms=" + t).catch(() => {}), 100);
 function setTimer() {
     const t = document.getElementById("timerFader").value;
     document.getElementById("timerVal").textContent = t;
-    fetch("/api/setTimer?ms=" + t);
+    sendTimer(t);
 }
 
 // Effect library grouped by kind; custom chases get their own group
@@ -815,7 +891,7 @@ const EFFECT_GROUPS = [
 
 function buildEffectButtons() {
     const container = document.getElementById("effectButtons");
-    const btn = e => `<button id="btn-${e}" class="effect-btn" onclick="setEffect('${e}')">${esc(effectLabel(e))}</button>`;
+    const btn = e => `<button id="btn-${e}" class="effect-btn"${e.startsWith("user") ? " data-noi18n" : ""} onclick="setEffect('${e}')">${esc(effectLabel(e))}</button>`;
     const groups = EFFECT_GROUPS.map(([title, list]) => [title, list.filter(e => effects.includes(e))]);
     const listed = groups.flatMap(g => g[1]);
     const own = effects.filter(e => !listed.includes(e));   // custom chases user1…user4
@@ -828,7 +904,7 @@ function buildEffectButtons() {
 let currentEffect = "";
 function setEffect(name, sendRequest = true) {
     currentEffect = name;
-    if(sendRequest) fetch("/api/setEffect?name=" + name);
+    if(sendRequest) api("/api/setEffect?name=" + encodeURIComponent(name));
     document.getElementById("activeEffect").textContent = effectLabel(name);
     
     // Reset all buttons
@@ -842,20 +918,27 @@ function setEffect(name, sendRequest = true) {
 
 function pickColor(e) {
     const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || (e.touches ? e.touches[0].clientX : 0)) - rect.left;
-    const y = (e.clientY || (e.touches ? e.touches[0].clientY : 0)) - rect.top;
-    const imgData = ctx.getImageData(x, y, 1, 1).data;
+    const pt = e.touches ? e.touches[0] : e;
+    // Displayed size may differ from the canvas size → scale; outside the circle
+    // (corners, finger slipped off) take the edge instead of transparent = black
+    const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+    let x = (pt.clientX - rect.left) * sx, y = (pt.clientY - rect.top) * sy;
+    const dx = x - radius, dy = y - radius, d = Math.hypot(dx, dy), max = radius - 2;
+    if (d > max) { x = radius + dx / d * max; y = radius + dy / d * max; }
+    const imgData = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     const hex = "#" + ((1 << 24) + (imgData[0] << 16) + (imgData[1] << 8) + imgData[2]).toString(16).slice(1);
-    
-    cursor.style.left = x + 'px';
-    cursor.style.top = y + 'px';
+
+    cursor.style.left = (x / sx) + 'px';
+    cursor.style.top = (y / sy) + 'px';
     cursor.style.opacity = "1";
     sendQuickColor(hex);
 }
 
+// The controller switches to "static" itself → only update the display here
+const sendColor = throttle(hex => fetch("/api/setColor?hex=" + encodeURIComponent(hex)).catch(() => {}), 80);
 function sendQuickColor(hex) {
-    fetch("/api/setColor?hex=" + encodeURIComponent(hex));
-    setEffect('static');
+    sendColor(hex);
+    setEffect('static', false);
 }
 
 canvas.addEventListener('mousedown', (e) => { isDragging = true; pickColor(e); });

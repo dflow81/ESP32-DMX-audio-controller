@@ -62,6 +62,11 @@ void markConfigDirty() {
     state.lastUserMs = millis();
 }
 
+void markStructureChanged() {
+    state.rev = state.rev + 1;
+    markConfigDirty();
+}
+
 // Failed saves are retried with increasing waits (10 s, 20 s, 40 s ... max 5 min)
 static unsigned long saveRetryAt = 0;
 static uint8_t saveFails = 0;
@@ -141,6 +146,7 @@ String buildStatusJson(bool beat) {
     doc["sync"]      = state.syncRole;
     doc["syncRx"]    = state.syncReceiving;
     doc["mqtt"]      = state.mqttConnected;
+    doc["rev"]       = state.rev;
     doc["saveError"] = state.saveError;
     doc["loadWarning"] = state.loadWarning;
     doc["cueRunning"] = state.cueRunning;
@@ -173,8 +179,9 @@ void handleLiveStatus() {
     bool beat = beats != lastBeatCount;
     bool changed = beat || state.drop != lastDrop || state.blackout != lastBlackout;
     if (!changed && now - lastPush < 100) return;
-    if (!ws.availableForWriteAll()) return; // a browser is stuck → skip this round
 
+    // Each browser gets its own queue: one that is stuck (weak Wi-Fi, tab asleep) only
+    // misses updates itself; when its queue is full it is disconnected and reconnects.
     ws.textAll(buildStatusJson(beat));
     lastPush = now;
     lastBeatCount = beats;
@@ -258,12 +265,26 @@ void setupWeb() {
         req->send(200, "application/json", buildStatusJson(beat));
     });
 
+    // Change counters only (pages without a live connection poll this every few seconds)
+    server.on("/api/rev", HTTP_GET, [](AsyncWebServerRequest *req){
+        char json[48];
+        snprintf(json, sizeof(json), "{\"rev\":%lu,\"fixRev\":%lu}",
+                 (unsigned long)state.rev, (unsigned long)state.fixRev);
+        AsyncWebServerResponse *res = req->beginResponse(200, "application/json", json);
+        res->addHeader("Cache-Control", "no-store");
+        req->send(res);
+    });
+
     // Routes by topic (see web_show.cpp, web_fixtures.cpp, web_system.cpp)
     registerShowRoutes();
     registerFixtureRoutes();
     registerSystemRoutes();
 
     // WebSocket for the live status
+    ws.onEvent([](AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type,
+                  void *, uint8_t *, size_t) {
+        if (type == WS_EVT_CONNECT) client->setCloseClientOnQueueFull(true);
+    });
     server.addHandler(&ws);
 
     // Navigation & default pages

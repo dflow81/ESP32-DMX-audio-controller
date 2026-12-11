@@ -144,7 +144,7 @@ void registerShowRoutes() {
         if ((v = param("netUniverse")).length()) { state.netUniverse = constrain(v.toInt(), 1, 32768); netChanged = true; }
         if (netChanged) setupNetInput();
 
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -159,7 +159,7 @@ void registerShowRoutes() {
         if (req->hasParam("color"))  hexToColor(req->getParam("color")->value(), G.r, G.g, G.b);
         if (req->hasParam("name"))   G.name = req->getParam("name")->value().substring(0, 20);
         state.fadeRequest = true;
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -185,8 +185,9 @@ void registerShowRoutes() {
         int e = req->hasParam("e") ? req->getParam("e")->value().toInt() : 0;
         StateLock lock;
         if (id < 0 || id >= (int)state.presets.size()) { req->send(400, "text/plain", "Error"); return; }
+        if (listChanged(req, state.presets[id].name)) return;
         state.presets[id].energy = constrain(e, 0, 3);
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -241,7 +242,7 @@ void registerShowRoutes() {
             uc.cells[i / USER_CHASE_WIDTH][i % USER_CHASE_WIDTH] = strtoul(hex.c_str(), NULL, 16);
             i++;
         }
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -284,7 +285,7 @@ void registerShowRoutes() {
             state.cues.push_back(c);
         }
         if (state.cueIndex >= (int)state.cues.size()) state.cueIndex = state.cues.size() - 1;
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -360,7 +361,7 @@ void registerShowRoutes() {
             target->name = name;
         }
         *target = capturePreset(name); // incl. groups and palette
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -371,6 +372,7 @@ void registerShowRoutes() {
             req->send(400, "text/plain", "Error");
             return;
         }
+        if (listChanged(req, state.presets[id].name)) return;
         applyPreset(id, true);
         req->send(200, "text/plain", "OK");
     });
@@ -382,10 +384,11 @@ void registerShowRoutes() {
             req->send(400, "text/plain", "Error");
             return;
         }
+        if (listChanged(req, state.presets[id].name)) return;
         state.presets.erase(state.presets.begin() + id);
         if (state.activePreset == id) state.activePreset = -1;
         else if (state.activePreset > id) state.activePreset = state.activePreset - 1;
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -403,7 +406,7 @@ void registerShowRoutes() {
         if (req->hasParam("on")) {
             state.dropEnabled = req->getParam("on")->value().toInt() != 0;
             if (!state.dropEnabled) state.drop = false;
-            markConfigDirty();
+            markStructureChanged();
             req->send(200, "text/plain", "OK");
         } else { req->send(400, "text/plain", "Error"); }
     });

@@ -104,6 +104,8 @@
     let currentId = "-1";
     let lastTs = 0;
     let isTesting = false;
+    let currentAuto = false;              // BPM auto of the selected head (for the motor test)
+    let testRestore = null;               // what the motor test changed: { effect, id, auto }
 
     // 1. Load fixture list
     function loadList() {
@@ -116,6 +118,7 @@
                         let opt = document.createElement('option');
                         opt.value = fx.id;
                         opt.text = `${fx.name || 'Head'} (CH: ${fx.start})`;
+                        opt.dataset.noi18n = "";
                         sel.add(opt);
                     }
                 });
@@ -128,6 +131,7 @@
         fetch(`/api/select?id=${currentId}`)
             .then(res => res.json())
             .then(fx => {
+                currentAuto = !!fx.auto;
                 setStatus(`${fx.name}: BPM Auto ${fx.auto ? "AN" : "AUS"}`);
                 showExtras(fx.extras || {});
             })
@@ -145,7 +149,7 @@
     function saveMovement() {
         const p = document.getElementById('movePattern').value;
         const s = document.getElementById('moveSpread').checked ? 1 : 0;
-        fetch(`/api/settings?movePattern=${p}&moveSpread=${s}`).then(() => setStatus("Bewegung gespeichert"));
+        api(`/api/settings?movePattern=${p}&moveSpread=${s}`).then(r => { if (r) setStatus("Bewegung gespeichert"); });
     }
 
     // Extra channels: only show those the fixture type has (configurable in the DMX config)
@@ -191,7 +195,10 @@
             .then(res => res.text())
             .then(txt => {
                 const name = path.split('?')[0];
-                if (name === "toggleAuto") setStatus("BPM Auto " + (txt === "ON" ? "AN" : "AUS"));
+                if (name === "toggleAuto") {
+                    currentAuto = txt === "ON";
+                    setStatus("BPM Auto " + (currentAuto ? "AN" : "AUS"));
+                }
                 else setStatus("Befehl gesendet: " + name);
             })
             .catch(e => setStatus("Fehler beim Senden!", true));
@@ -205,15 +212,23 @@
         if (isTesting) {
             btn.classList.add("running");
             btn.innerText = "TEST LÄUFT... (STOPP)";
-            fetch('/api/setBPM?value=120'); // make sure BPM > 30
-            if (currentId !== "-1") fetch(`/api/setAuto?id=${currentId}&on=1`); // the selected head moves along
-            fetch('/api/setEffect?name=disco');
-            setStatus("Test-Modus: Disco-Bewegung aktiv");
+            // Remember what was running, so "stop" brings exactly that back
+            testRestore = { effect: null, id: currentId, auto: currentAuto };
+            fetch('/api/status').then(r => r.json()).then(st => {
+                testRestore.effect = st.effect;
+                fetch('/api/setBPM?value=120'); // make sure BPM > 30
+                if (currentId !== "-1") fetch(`/api/setAuto?id=${currentId}&on=1`); // the selected head moves along
+                return api('/api/setEffect?name=disco');
+            }).then(r => setStatus(r ? "Test-Modus: Disco-Bewegung aktiv" : "Test konnte nicht starten", !r))
+              .catch(() => setStatus("Keine Verbindung zum Controller.", true));
         } else {
             btn.classList.remove("running");
             btn.innerText = "MOTOR-TEST STARTEN";
-            fetch('/api/setEffect?name=static');
-            setStatus("Test beendet.");
+            const r = testRestore || {};
+            testRestore = null;
+            if (r.id && r.id !== "-1" && !r.auto) fetch(`/api/setAuto?id=${r.id}&on=0`);
+            api('/api/setEffect?name=' + encodeURIComponent(r.effect || "static"))
+                .then(ok => setStatus(ok ? "Test beendet." : "Fehler beim Beenden!", !ok));
         }
     }
 
@@ -234,24 +249,30 @@
         size: 140
     });
 
+    // At most 20 sends per second – and the last position always arrives
+    // (otherwise the head stops a bit short of where the stick was let go)
+    let joyPending = null, joyTimer = null;
+    function sendMove() {
+        joyTimer = null;
+        if (!joyPending) return;
+        const { id, p, t } = joyPending;
+        joyPending = null;
+        lastTs = Date.now();
+        let x = new XMLHttpRequest();   // fast sending via XHR
+        x.open("GET", `/api/move?id=${id}&p=${p}&t=${t}`, true);
+        x.setRequestHeader("X-DMX", "1");
+        x.send();
+    }
     joy.on('move', (evt, data) => {
         if (currentId === "-1") return;
-        let now = Date.now();
-        if (now - lastTs > 50) { // 20 FPS limiter
-            // frontPosition goes from -70 to +70 (half the joystick size) → scale to 0…255
-            const r = 70;
-            let p = Math.round(127.5 + data.instance.frontPosition.x / r * 127.5);
-            let t = Math.round(127.5 + data.instance.frontPosition.y / r * 127.5);
-            p = Math.max(0, Math.min(255, p));
-            t = Math.max(0, Math.min(255, t));
-            
-            // fast sending via XHR
-            let x = new XMLHttpRequest();
-            x.open("GET", `/api/move?id=${currentId}&p=${p}&t=${t}`, true);
-            x.setRequestHeader("X-DMX", "1");
-            x.send();
-            lastTs = now;
-        }
+        // frontPosition goes from -70 to +70 (half the joystick size) → scale to 0…255
+        const r = 70;
+        let p = Math.round(127.5 + data.instance.frontPosition.x / r * 127.5);
+        let t = Math.round(127.5 + data.instance.frontPosition.y / r * 127.5);
+        joyPending = { id: currentId, p: Math.max(0, Math.min(255, p)), t: Math.max(0, Math.min(255, t)) };
+        const wait = lastTs + 50 - Date.now();
+        if (wait <= 0) { clearTimeout(joyTimer); sendMove(); }
+        else if (!joyTimer) joyTimer = setTimeout(sendMove, wait);
     });
 
     // Positions
@@ -269,12 +290,17 @@
                 const btn = document.createElement('button');
                 btn.className = "pos-btn";
                 btn.textContent = p.name;
-                btn.onclick = () => fetch(`/api/loadPosition?id=${p.id}`).then(() => setStatus("Position: " + p.name));
+                btn.dataset.noi18n = "";
+                // The name goes along: if the list changed on another device, the controller refuses
+                const q = `id=${p.id}&name=${encodeURIComponent(p.name)}`;
+                btn.onclick = () => api(`/api/loadPosition?${q}`).then(r => r ? setStatus("Position: " + p.name) : loadPositions());
                 const del = document.createElement('button');
                 del.className = "pos-del";
                 del.textContent = "✕";
+                del.title = "Löschen";
+                del.setAttribute("aria-label", "Position löschen");
                 del.onclick = () => {
-                    if (confirm(`Position "${p.name}" löschen?`)) fetch(`/api/deletePosition?id=${p.id}`).then(loadPositions);
+                    if (confirm(`Position "${p.name}" löschen?`)) api(`/api/deletePosition?${q}`).then(loadPositions);
                 };
                 item.append(btn, del);
                 box.appendChild(item);
@@ -294,7 +320,11 @@
         });
     }
 
-    window.onload = () => { loadList(); loadMovement(); loadPositions(); };
+    window.onload = () => {
+        loadList(); loadMovement(); loadPositions();
+        // Changed on another device → show the current positions and movement
+        watchRev(() => { loadMovement(); loadPositions(); });
+    };
 </script>
 
 </body>

@@ -110,7 +110,7 @@ void registerFixtureRoutes() {
         if (idx >= 0) state.positions[idx] = pos;
         else if (state.positions.size() < MAX_POSITIONS) state.positions.push_back(pos);
         else { req->send(409, "text/plain", "Maximal " + String(MAX_POSITIONS) + " Positionen"); return; }
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -119,6 +119,7 @@ void registerFixtureRoutes() {
         int id = req->hasParam("id") ? req->getParam("id")->value().toInt() : -1;
         StateLock lock;
         if (id < 0 || id >= (int)state.positions.size()) { req->send(400, "text/plain", "Error"); return; }
+        if (listChanged(req, state.positions[id].name)) return;
         for (auto &h : state.positions[id].heads) {
             for (size_t i = 0; i < state.fixtures.size(); i++) {
                 if (state.fixtures[i].name != h.fixture) continue;
@@ -134,8 +135,9 @@ void registerFixtureRoutes() {
         int id = req->hasParam("id") ? req->getParam("id")->value().toInt() : -1;
         StateLock lock;
         if (id < 0 || id >= (int)state.positions.size()) { req->send(400, "text/plain", "Error"); return; }
+        if (listChanged(req, state.positions[id].name)) return;
         state.positions.erase(state.positions.begin() + id);
-        markConfigDirty();
+        markStructureChanged();
         req->send(200, "text/plain", "OK");
     });
 
@@ -198,7 +200,7 @@ void registerFixtureRoutes() {
                         fx.panMax = state.dmx[base+def->offsetPan]; 
                         fx.tiltMax = state.dmx[base+def->offsetTilt]; 
                     }
-                    markConfigDirty();
+                    markStructureChanged();
                     req->send(200, "text/plain", "OK");
                     return;
                 }
@@ -241,7 +243,7 @@ void registerFixtureRoutes() {
             StateLock lock;
             if (id >= 0 && id < (int)state.fixtures.size()) {
                 state.fixtures[id].isAutoMoving = req->getParam("on")->value().toInt() != 0;
-                markConfigDirty();
+                markStructureChanged();
                 req->send(200, "text/plain", state.fixtures[id].isAutoMoving ? "ON" : "OFF");
                 return;
             }
@@ -256,7 +258,7 @@ void registerFixtureRoutes() {
             StateLock lock;
             if(id >= 0 && id < (int)state.fixtures.size()) {
                 state.fixtures[id].isAutoMoving = !state.fixtures[id].isAutoMoving;
-                markConfigDirty();
+                markStructureChanged();
                 req->send(200, "text/plain", state.fixtures[id].isAutoMoving ? "ON" : "OFF");
                 return;
             }
@@ -278,6 +280,8 @@ void registerFixtureRoutes() {
         for (auto &kv : state.fixtureTypes) {
             fixtureDefToJson(types[kv.first].to<JsonObject>(), kv.second);
         }
+        doc["rev"]    = state.rev;      // browsers compare with the live status → reload
+        doc["fixRev"] = state.fixRev;   // sent back by the lamp page when saving
         doc["master"] = state.master;
         doc["effect"] = state.currentEffect;
         doc["audioThreshold"] = state.audioThreshold;
@@ -367,6 +371,11 @@ void registerFixtureRoutes() {
         }
 
         StateLock lock;
+        // Another browser saved the lamp list since this page loaded it → don't overwrite
+        if (doc["rev"].is<uint32_t>() && doc["rev"].as<uint32_t>() != state.fixRev) {
+            req->send(409, "text/plain", "Die Lampenliste wurde inzwischen woanders geändert");
+            return;
+        }
 
         // Remember old fixtures so MH limits & auto mode are kept
         std::vector<Fixture> oldFixtures = state.fixtures;
@@ -398,6 +407,8 @@ void registerFixtureRoutes() {
 
         // Flash writing and DMX restart are done by the effect task
         state.dmxReinit = true;
+        state.fixRev = state.fixRev + 1;
+        state.rev = state.rev + 1;
         configSaveNow = true;
         req->send(200, "text/plain", "OK");
     });

@@ -325,6 +325,7 @@ function loadNet() {
 }
 
 const saved = r => toast(r.ok ? "Gespeichert" : "Fehler beim Speichern.", !r.ok);
+const offline = () => toast("Keine Verbindung zum Controller.", true);
 
 // ---------- Access ----------
 function saveAuth() {
@@ -376,24 +377,24 @@ function loadSchedulePresets(selected) {
 function saveSchedule() {
     const on = document.getElementById("scheduleOn").checked ? 1 : 0;
     const v = id => encodeURIComponent(document.getElementById(id).value);
-    fetch(`/api/settings?scheduleOn=${on}&scheduleStart=${v("scheduleStart")}&scheduleEnd=${v("scheduleEnd")}&schedulePreset=${v("schedulePreset")}`).then(saved);
+    fetch(`/api/settings?scheduleOn=${on}&scheduleStart=${v("scheduleStart")}&scheduleEnd=${v("scheduleEnd")}&schedulePreset=${v("schedulePreset")}`).then(saved, offline);
 }
 
 function saveNet() {
     const on = document.getElementById("netInput").checked ? 1 : 0;
     const uni = parseInt(document.getElementById("netUniverse").value) || 1;
-    fetch(`/api/settings?netInput=${on}&netUniverse=${uni}`).then(saved);
+    fetch(`/api/settings?netInput=${on}&netUniverse=${uni}`).then(saved, offline);
 }
 
 function saveDisplay() {
-    fetch("/api/settings?displayOffMin=" + document.getElementById("displayOffMin").value).then(saved);
+    fetch("/api/settings?displayOffMin=" + document.getElementById("displayOffMin").value).then(saved, offline);
 }
 
 // ---------- Sync + MQTT ----------
 function saveSync() {
     const role = document.getElementById("syncRole").value;
     const group = document.getElementById("syncGroup").value;
-    fetch(`/api/settings?syncRole=${role}&syncGroup=${group}`).then(saved);
+    fetch(`/api/settings?syncRole=${role}&syncGroup=${group}`).then(saved, offline);
 }
 
 function saveMqtt() {

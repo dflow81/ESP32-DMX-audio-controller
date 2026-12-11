@@ -40,3 +40,13 @@ bool adminAuthorized(AsyncWebServerRequest *req);
 void registerShowRoutes();      // web_show.cpp
 void registerFixtureRoutes();   // web_fixtures.cpp
 void registerSystemRoutes();    // web_system.cpp
+
+// Index-based actions (load/delete preset or position): the browser also sends the name
+// it showed. If another browser changed the list meanwhile, the index may point to a
+// different entry → 409 instead of acting on the wrong one. Without "name": accepted.
+inline bool listChanged(AsyncWebServerRequest *req, const String &actual) {
+    if (!req->hasParam("name") || req->getParam("name")->value() == actual) return false;
+    req->send(409, "text/plain", "Die Liste wurde inzwischen geändert – bitte neu versuchen");
+    return true;
+}
+
