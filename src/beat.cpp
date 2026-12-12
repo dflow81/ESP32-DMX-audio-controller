@@ -29,6 +29,7 @@
 #define PHASE_GAIN  0.2f   // how strongly an onset near the expected beat pulls the clock
 #define FREQ_GAIN   0.02f  // … and corrects the tempo (the autocorrelation resolves only ~0.5 %)
 #define PHASE_LOST_MS 2000     // comb phase disagrees this long → the clock jumps to it
+#define GRID_WIN 0.12           // a kick within ±12 % of a beat counts as "on the beat"
 #define PHASE_WIN   0.2f   // onsets within ±20 % of a period count for the phase
 #define ONSET_DELAY_MS 8.0 // an onset peak is seen this long after the attack (step end)
 
@@ -122,6 +123,8 @@ struct BeatTracker::Impl {
     uint32_t grooveMs;           // last time the groove was confirmed
     double grooveKickAvg;        // kick energy at report time during the groove
     int armedKicks;
+    uint32_t lastGridKickMs;     // last kick on the beat (for breakdowns) …
+    bool anyGridKick;
     bool dropEval, dropHadPrev;  // a kick waits for its strength (next step) …
     uint32_t dropPrevKick, dropKickMs;
     double dropKickE;
@@ -187,6 +190,8 @@ struct BeatTracker::Impl {
         clearGroove();
         grooveKickAvg = 0;
         armedKicks = 0;
+        lastGridKickMs = 0;
+        anyGridKick = false;
         dropEval = dropHadPrev = false;
         dropPrevKick = dropKickMs = 0;
         dropKickE = 0;
@@ -553,6 +558,16 @@ struct BeatTracker::Impl {
     // Re-acquire: while kicks play, the comb over the onset curve must agree with the clock's
     // phase. If it points elsewhere for PHASE_LOST_MS (next song, crossfade, the clock slipped
     // half a beat), the clock jumps to it. The phase loop alone only sees ±PHASE_WIN.
+    // Is t (true time) on a beat of the clock (±GRID_WIN: kicks are precise, a 16th bass note
+    // lies 25 % of a beat away)? Before the clock runs: always
+    bool onBeat(double t) {
+        if (!sure) return true;
+        double e = fmod(t - nextBeat, period);
+        if (e > period / 2) e -= period;
+        if (e < -period / 2) e += period;
+        return fabs(e) <= GRID_WIN * period;
+    }
+
     // Regular kicks at the clock's tempo right now (bass notes counted as kicks are irregular)
     bool steadyKicks(double now) {
         return kickRunP > 0 && now - kickRunMs < SWITCH_MS && sameTempo(kickRunP, period);
@@ -589,8 +604,8 @@ struct BeatTracker::Impl {
             if (fabs(e) < PHASE_WIN * period) {
                 float w = onsetRef > 0 ? fminf(1.0f, v / onsetRef) : 1.0f;
                 // without kicks on the beats (breakdown) the clock mostly keeps its phase
-                bool locked = kicksOnGrid();
-                nextBeat += (locked ? PHASE_GAIN : PHASE_GAIN * 0.1) * w * e;
+                bool locked = kicksOnGrid() && anyGridKick && t - lastGridKickMs < 2.5 * period;
+                nextBeat += (locked ? PHASE_GAIN : 0.0) * w * e;
                 // Persistent offset = tempo slightly off. Only while kicks sit on the beats (a
                 // breakdown with a rolling bass must not drag the tempo), within ±2 % of the estimate
                 if (locked) {
@@ -653,9 +668,17 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     out.kick = s.detectKick(in, now);
     if (out.kick) {
         s.kicksSeen++;
+        bool onGrid = s.onBeat(now - KICK_REPORT_MS);
         s.kickTempo(now, prevKick, hadPrev);
         s.kickRun(now, prevKick, hadPrev);
-        s.armDrop(now, prevKick, hadPrev, in.kickRaw);
+        // Breakdowns and drops count only kicks on the beat: bass notes between the beats
+        // (rolling or off-beat bass, also counted as kicks) must not hide the breakdown.
+        // Regular kicks at the tempo off the clock's phase (next song, crossfade) are no break.
+        if (onGrid || s.steadyKicks(now)) {
+            s.armDrop(now, s.lastGridKickMs, s.anyGridKick, in.kickRaw);
+            s.lastGridKickMs = now;
+            s.anyGridKick = true;
+        }
     }
 
     // Stop rules: silence (all bands below the gates) or a breakdown that is too long
@@ -696,7 +719,7 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     if (now >= s.nextBeat - BEAT_LEAD_MS) {
         out.beat = true;
         out.beatMs = (uint32_t)(int32_t)lround(s.nextBeat - BEAT_LEAD_MS) + s.epoch;
-        DBG("B %6u true %.0f str %.2f\n", now, s.nextBeat, s.strength);
+        DBG("B %6u true %.0f str %.2f per %.2f\n", now, s.nextBeat, s.strength, s.period);
         s.lastBeatOut = s.nextBeat;
         s.pendingBeat = s.nextBeat;
         s.evalBeat = s.nextBeat;

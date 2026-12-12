@@ -286,7 +286,8 @@ static void debug_kicks() {
 
 // ---------------- Task 4: drops ----------------
 static void drops() {
-    for (const char *n : {"edm_breakdown_drop", "edm_long_breakdown", "edm_140", "techno_double_break"}) {
+    for (const char *n : {"edm_breakdown_drop", "edm_long_breakdown", "edm_140", "techno_double_break",
+                          "rolling_bass_break"}) {
         Signal sig = synth(n);
         Run r = analyse(sig);
         double want = sig.truth.dropsMs.empty() ? -1 : sig.truth.dropsMs[0];
@@ -319,9 +320,7 @@ static void reacquire() {
     Run r = analyse(sig);
     Match m = beatMatch(sig, r);
     printf("  %-22s recall %.3f precision %.3f bpm %.1f\n", "rolling_bass_break", m.recall(), m.precision(), bpmAtEnd(r));
-    // ≥ 0.8: bass notes in the breakdown are counted as kicks (review I4, deferred), so the drop
-    // is not seen and the clock re-finds the phase only ~4 s after the kicks return
-    CHECK(m.recall() >= 0.8 && m.precision() >= 0.8, "rolling_bass_break %.3f/%.3f", m.recall(), m.precision());
+    CHECK(m.recall() >= 0.9 && m.precision() >= 0.9, "rolling_bass_break %.3f/%.3f", m.recall(), m.precision());
     CHECK(fabs(bpmAtEnd(r) - 128) <= 1, "rolling_bass_break bpm %.1f", bpmAtEnd(r));
 }
 

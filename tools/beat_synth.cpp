@@ -345,6 +345,7 @@ Signal synth(const char *name) {
         ms = edmBars(y, 0, 128, 16);
         for (int i = 0; i < 32 * 4; i++) if (i % 4) y.bass(ms + i * p / 4, p * 0.2, 49.0f, 12000);
         ms = breakdown(y, ms, 128, 8, true);
+        y.t.dropsMs.push_back(ms);
         ms = edmBars(y, ms, 128, 16);
         return finish(y, 128);
     }
