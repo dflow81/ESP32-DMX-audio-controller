@@ -415,6 +415,8 @@
         "Raumlicht:": "Room light:", "Raumlicht": "Room light", "noch nichts gesendet": "nothing sent yet",
         "zuletzt": "last", "zuletzt Aus": "last off",
         "MQTT verbunden": "MQTT connected", "MQTT nicht verbunden": "MQTT not connected",
+        "Drop-Erkennung an/aus": "Drop detection on/off", "Drop-Erkennung an": "Drop detection on",
+        "Drop-Erkennung aus": "Drop detection off",
         "Taste antippen, um sie zu belegen.": "Tap a pad to set it up.", "Taste": "Pad",
         "Farbe": "Color", "Licht-Aktion": "Light action", "keine": "none", "Effekt": "Effect",
         "Blackout": "Blackout", "Blitz (weiß)": "Flash (white)", "Auto-Show an/aus": "Auto show on/off",

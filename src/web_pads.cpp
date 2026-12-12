@@ -21,6 +21,7 @@ void registerPadRoutes() {
             doc["held"] = padHeld() + 1;
         }
         doc["mqtt"] = (bool)state.mqttConnected;
+        doc["dropEnabled"] = (bool)state.dropEnabled;
         String json;
         serializeJson(doc, json);
         req->send(200, "application/json", json);

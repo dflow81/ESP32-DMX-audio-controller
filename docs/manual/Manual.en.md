@@ -209,6 +209,8 @@ start a preset and set the ceiling light to 20 %.
   carry on. Whatever is held is never stored permanently.
 - If the lights are currently **controlled from outside** (sync slave or PC control via Art‑Net/sACN),
   pads only switch the room light; the page shows a notice.
+- The **Drop detection** button at the top next to *Edit* turns drop detection on (lit) or off – the
+  same switch as on the Live page, handy for schlager or pop.
 - A pad press counts as interaction: it wakes the controller from standby.
 
 ### 4.3 Assigning pads

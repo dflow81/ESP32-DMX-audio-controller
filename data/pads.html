@@ -51,6 +51,8 @@
         <div class="card-head">
             <h2>Tasten</h2>
             <span class="spacer"></span>
+            <button id="dropBtn" class="btn-small btn-lock" style="margin-top:0;" aria-pressed="false"
+                title="Drop-Erkennung an/aus">Drop-Erkennung</button>
             <button id="editBtn" class="btn-small" style="margin-top:0;" aria-pressed="false">Bearbeiten</button>
         </div>
         <div id="padGrid" class="pad-grid"></div>
@@ -186,6 +188,20 @@ function render() {
     m.textContent = t(data.mqtt ? "MQTT verbunden" : "MQTT nicht verbunden");
     m.className = data.mqtt ? "" : "bad";
     $("lockHint").hidden = !data.locked;
+    const db = $("dropBtn");
+    db.classList.toggle("on", !!data.dropEnabled);
+    db.setAttribute("aria-pressed", data.dropEnabled ? "true" : "false");
+}
+
+// Drop detection on/off (same switch as on the Live page)
+function toggleDrop() {
+    if (!data) return;
+    fetch(`/api/setDrop?on=${data.dropEnabled ? 0 : 1}`).then(r => {
+        if (!r.ok) throw new Error();
+        data.dropEnabled = !data.dropEnabled;
+        render();
+        toast(data.dropEnabled ? "Drop-Erkennung an" : "Drop-Erkennung aus");
+    }).catch(() => toast("Keine Verbindung zum Controller.", true));
 }
 
 function refresh() {
@@ -353,6 +369,7 @@ action:
 window.addEventListener("DOMContentLoaded", () => {
     buildGrid();
     $("editBtn").onclick = () => setEditing(!editing);
+    $("dropBtn").onclick = toggleDrop;
     ["edAct", "edRoomMode", "edRoom"].forEach(id => $(id).addEventListener("input", updateEditorFields));
     $("edApply").onclick = () => savePad(editorPad());
     $("edClear").onclick = () => savePad({ name: "", color: "#4fc3f7", hold: false, act: "none", param: "", room: -1 });

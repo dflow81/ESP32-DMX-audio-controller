@@ -128,6 +128,18 @@ def t_get_empty():
     assert isinstance(d["rev"], int)
 
 
+def t_drop_toggle():
+    """Drop-Erkennung: Zustand steht in /api/pads und folgt /api/setDrop."""
+    before = pads()["dropEnabled"]
+    try:
+        for on in (False, True):
+            st, _ = req(f"/api/setDrop?on={int(on)}")
+            assert st == 200, st
+            assert pads()["dropEnabled"] is on, f"dropEnabled sollte {on} sein"
+    finally:
+        req(f"/api/setDrop?on={int(before)}")
+
+
 PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20}
 
 

@@ -213,6 +213,8 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
 - Wird das Licht gerade **von außen gesteuert** (Sync‑Slave oder PC‑Steuerung per Art‑Net/sACN),
   schalten Tasten nur das Raumlicht; die Seite zeigt einen Hinweis.
 - Ein Tastendruck zählt als Bedienung: Er weckt aus dem Standby.
+- Der Knopf **Drop‑Erkennung** oben neben *Bearbeiten* schaltet die Drop‑Erkennung an (leuchtet)
+  oder aus – derselbe Schalter wie auf der Live‑Seite, praktisch bei Schlager oder Pop.
 
 ### 4.3 Tasten belegen
 
