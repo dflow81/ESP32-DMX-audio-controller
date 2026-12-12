@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "state.h"
+#include "pads.h"
 #include "dmx.h"
 #include "audio.h"
 #include "web.h"
@@ -259,12 +260,17 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
     const String &fx = state.currentEffect;
     bool hasEffect = (fx != "none" && fx != "");
     bool strobing = timerActive(state.manualStrobeUntil);
+    bool flashing = timerActive(state.manualFlashUntil);
     bool audioFx = hasEffect && isAudioEffect(fx);
 
     if (strobing) {
         // Strobe button pressed → overrides the effect (hard, no transition)
         cancelFade();
         effectManualStrobe();
+    } else if (flashing) {
+        // Flash pad held → all white (hard, no transition)
+        cancelFade();
+        effectManualFlash();
     } else if (dropReaction) {
         // Drop detected → configured reaction overrides the effect
         cancelFade();
@@ -282,7 +288,7 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
             for (int i : sets[0]) setFixtureColor(i, 0, 0, 0, 0);
         }
     }
-    wasStrobing = strobing;
+    wasStrobing = strobing || flashing;
 
     // Find lamp: selected fixture flashes white (on top of any effect),
     // lamp test: red → green → blue → white channel → everything, one second each
@@ -343,6 +349,7 @@ void effectTask(void *param) {
 
             // --- SYNC: slave takes over beat, effect & co. from the master ---
             applySyncFromMaster();
+            handlePadHold();   // hold pad without keepalive → release
 
             // --- DROP ---
             uint32_t drops = state.dropCount;

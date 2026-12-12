@@ -161,7 +161,7 @@ PadResult padPress(int n) {
 
 bool padLit(int n) {
     const Pad &p = state.pads[n];
-    if (p.hold) return false;
+    if (p.hold) return padHeld() == n;
     switch (p.act) {
     case PAD_PRESET: {
         int idx = findPreset(p.param);
@@ -175,4 +175,101 @@ bool padLit(int n) {
     case PAD_NONE:     return p.room >= 0 && state.lastRoomSent == p.room;
     default:           return false;
     }
+}
+
+// ----------------------------------------------------
+// Hold pads
+// ----------------------------------------------------
+#define PAD_HOLD_KEEPALIVE_MS 600
+
+static int heldPad = -1;
+static unsigned long holdUntil = 0;
+// State before the first held pad
+static Preset holdSnap;
+static bool snapBlackout = false;
+static int snapActivePreset = -1;
+static int snapRoom = -1;
+static bool holdRoomChanged = false;
+
+int padHeld() { return heldPad; }
+
+static void releaseHold() {
+    if (heldPad < 0) return;
+    state.manualStrobeUntil = 0;
+    state.manualFlashUntil = 0;
+    applyPresetData(holdSnap, false);
+    state.activePreset = snapActivePreset;
+    state.blackout = snapBlackout;
+    if (holdRoomChanged && snapRoom >= 0) sendRoom(snapRoom);
+    heldPad = -1;
+    holdUntil = 0;
+}
+
+PadResult padHold(int n, bool down) {
+    if (n < 0 || n >= PAD_COUNT) return PAD_BAD;
+    const Pad &p = state.pads[n];
+    if (!p.hold || !padUsed(p)) return PAD_BAD;
+    state.userTouched = true;
+    state.lastUserMs = millis();
+
+    if (!down) {
+        if (heldPad == n) releaseHold();
+        return PAD_OK;
+    }
+    if (heldPad == n) {
+        // Keepalive: only extend
+        holdUntil = timerUntil(PAD_HOLD_KEEPALIVE_MS);
+        if (p.act == PAD_STROBE && !padLightLocked()) state.manualStrobeUntil = holdUntil;
+        if (p.act == PAD_FLASH && !padLightLocked()) state.manualFlashUntil = holdUntil;
+        return PAD_OK;
+    }
+    if (heldPad < 0) {
+        holdSnap = capturePreset("");
+        snapBlackout = state.blackout;
+        snapActivePreset = state.activePreset;
+        snapRoom = state.lastRoomSent;
+        holdRoomChanged = false;
+    } else {
+        // Another pad was held: back to the original state first (snapshot stays), then the new pad
+        releaseHold();
+        holdRoomChanged = false;
+    }
+    heldPad = n;
+    holdUntil = timerUntil(PAD_HOLD_KEEPALIVE_MS);
+
+    if (p.room >= 0) {
+        sendRoom(p.room);
+        holdRoomChanged = true;
+    }
+    if (p.act == PAD_NONE) return PAD_OK;
+    if (padLightLocked()) return PAD_LOCKED;
+
+    switch (p.act) {
+    case PAD_PRESET: {
+        int idx = findPreset(p.param);
+        if (idx < 0) return PAD_MISSING;
+        applyPreset(idx, false);
+        break;
+    }
+    case PAD_EFFECT:
+        if (state.currentEffect != p.param) state.fadeRequest = true;
+        state.currentEffect = p.param;
+        state.activePreset = -1;
+        break;
+    case PAD_COLOR:
+        hexToColor(p.param, state.colorR, state.colorG, state.colorB);
+        state.currentEffect = "static";
+        state.activePreset = -1;
+        state.fadeRequest = true;
+        break;
+    case PAD_BLACKOUT: state.blackout = true; break;
+    case PAD_STROBE:   state.manualStrobeUntil = holdUntil; break;
+    case PAD_FLASH:    state.manualFlashUntil = holdUntil; break;
+    default: return PAD_BAD;
+    }
+    return PAD_OK;
+}
+
+void handlePadHold() {
+    if (heldPad >= 0 && !timerActive(holdUntil)) releaseHold();
 }

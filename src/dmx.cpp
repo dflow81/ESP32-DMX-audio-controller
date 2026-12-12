@@ -311,9 +311,11 @@ void updateDMX() {
     }
 
     // Blackout or schedule "off": brightness to 0 immediately (the strobe button has priority)
+    // The flash pad lifts the blackout like the strobe, but not the schedule darkness
     bool strobing = timerActive(state.manualStrobeUntil, now);
+    bool flashing = timerActive(state.manualFlashUntil, now);
     bool scheduleDark = state.scheduleDark && !state.scheduleOverride;
-    bool dark = (state.blackout || scheduleDark) && !strobing;
+    bool dark = (state.blackout && !strobing && !flashing) || (scheduleDark && !strobing);
 
     unsigned long nowFog = millis();
     bool fogOn = fogIdx >= 0 && (timerActive(state.fogUntil, nowFog) || timerActive(state.manualFogUntil, nowFog));
@@ -323,7 +325,7 @@ void updateDMX() {
 
         // IMPORTANT: apply the master only to brightness, NOT to pan/tilt
         bool dimmable = isDimmableChannel(i);
-        if (dimmable) {
+        if (dimmable && !flashing) {   // flash: full brightness regardless of the master
             v = applyMaster(v);
             if (state.levelDim) v = v * lvlFactor;
         }

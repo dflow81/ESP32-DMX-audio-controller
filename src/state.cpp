@@ -989,6 +989,7 @@ static void expireTimer(volatile unsigned long &until, unsigned long now) {
 void expireTimers() {
     unsigned long now = millis();
     expireTimer(state.manualStrobeUntil, now);
+    expireTimer(state.manualFlashUntil, now);
     expireTimer(state.fogUntil, now);
     expireTimer(state.manualFogUntil, now);
     if (state.identifyUntil && !timerActive(state.identifyUntil, now)) {

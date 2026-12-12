@@ -41,6 +41,7 @@ long effectStepIndex();
 
 // Manual strobe (button in the web UI), overrides the running effect
 void effectManualStrobe();
+void effectManualFlash();    // Flash pad: all white, full brightness
 
 // Drop reaction (DropAction from state.h), elapsed = ms since the drop
 void effectDropReaction(uint8_t action, unsigned long elapsed);

@@ -265,6 +265,97 @@ def t_hold_pad_press_is_400():
         assert press(0)[0] == 400
 
 
+# ---------------- Task 3 ----------------
+
+def look():
+    c = jget("/api/getConfig")
+    s = status()
+    return (c["effect"], c["color"], s["preset"], s["master"], s["blackout"])
+
+
+def t_hold_effect_restores():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")
+        before = look()
+        assert press(1, "down")[0] == 200
+        d = pads()
+        assert status()["effect"] == "rainbow" and d["held"] == 1 and d["lit"][0] is True
+        assert press(1, "up")[0] == 200
+        assert look() == before, (look(), before)
+        assert pads()["held"] == 0
+
+
+def t_hold_timeout_restores():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")
+        before = look()
+        assert press(1, "down")[0] == 200
+        time.sleep(1.2)
+        assert pads()["held"] == 0
+        assert look() == before, (look(), before)
+
+
+def t_hold_keepalive_keeps():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")
+        assert press(1, "down")[0] == 200
+        t0 = time.time()
+        while time.time() - t0 < 1.5:
+            time.sleep(0.25)
+            assert press(1, "keep")[0] == 200
+        assert pads()["held"] == 1 and status()["effect"] == "rainbow"
+        press(1, "up")
+        assert status()["effect"] == "static"
+
+
+def t_second_hold_restores_original():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"},
+                   1: {"name": "Gr", "hold": True, "act": "color", "param": "#00ff00"}})
+        req("/api/setEffect?name=disco2")
+        before = look()
+        assert press(1, "down")[0] == 200
+        assert press(2, "down")[0] == 200
+        d = pads()
+        assert d["held"] == 2 and d["lit"][:2] == [False, True]
+        assert jget("/api/getConfig")["color"] == "#00ff00"
+        assert press(2, "up")[0] == 200
+        assert look() == before, (look(), before)
+
+
+def t_hold_blackout():
+    with Restore():
+        with_pads({0: {"name": "BO", "hold": True, "act": "blackout"}})
+        assert press(1, "down")[0] == 200
+        assert status()["blackout"] is True
+        assert press(1, "up")[0] == 200
+        assert status()["blackout"] is False
+
+
+def t_hold_flash_status():
+    with Restore():
+        with_pads({0: {"name": "Blitz", "act": "flash"}})
+        before = look()
+        assert press(1, "down")[0] == 200
+        assert pads()["held"] == 1
+        assert press(1, "keep")[0] == 200
+        assert press(1, "up")[0] == 200
+        assert pads()["held"] == 0
+        assert look() == before
+
+
+def t_hold_does_not_stop_autoshow():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/settings?autoShow=1")
+        press(1, "down")
+        press(1, "up")
+        assert jget("/api/getConfig")["autoShow"] is True
+
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 

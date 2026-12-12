@@ -688,6 +688,14 @@ void effectManualStrobe() {
     }
 }
 
+// Flash pad: all lamps full white while held (master is skipped in updateDMX)
+void effectManualFlash() {
+    useAllFixtures();
+    for (int i = 0; i < fxCount(); i++) {
+        fxColor(i, 255, 255, 255, 255);
+    }
+}
+
 // --------------------------------------------------
 // RUN EFFECT (central control)
 // --------------------------------------------------

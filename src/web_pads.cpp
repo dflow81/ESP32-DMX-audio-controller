@@ -18,6 +18,7 @@ void registerPadRoutes() {
             for (int i = 0; i < PAD_COUNT; i++) lit.add(padLit(i));
             doc["room"] = state.lastRoomSent;
             doc["locked"] = padLightLocked();
+            doc["held"] = padHeld() + 1;
         }
         doc["mqtt"] = (bool)state.mqttConnected;
         String json;
@@ -29,7 +30,8 @@ void registerPadRoutes() {
     server.on("/api/pad", HTTP_GET, [](AsyncWebServerRequest *req){
         int n = req->hasParam("n") ? req->getParam("n")->value().toInt() - 1 : -1;
         String a = req->hasParam("a") ? req->getParam("a")->value() : "";
-        if (n < 0 || n >= PAD_COUNT || a != "press") {
+        bool hold = a == "down" || a == "keep" || a == "up";
+        if (n < 0 || n >= PAD_COUNT || (a != "press" && !hold)) {
             req->send(400, "text/plain", "Ungültige Taste");
             return;
         }
@@ -38,13 +40,16 @@ void registerPadRoutes() {
         PadAction act;
         {
             StateLock lock;
-            r = padPress(n);
+            r = hold ? padHold(n, a != "up") : padPress(n);
             param = state.pads[n].param;
             act = state.pads[n].act;
         }
         switch (r) {
         case PAD_OK:      req->send(200, "text/plain", "OK"); break;
-        case PAD_BAD:     req->send(400, "text/plain", "Diese Taste ist frei oder eine Halte-Taste"); break;
+        case PAD_BAD:
+            req->send(400, "text/plain", hold ? "Diese Taste ist frei oder keine Halte-Taste"
+                                              : "Diese Taste ist frei oder eine Halte-Taste");
+            break;
         case PAD_MISSING:
             req->send(404, "text/plain", act == PAD_CUE ? String("Die Cue-Liste ist leer")
                                                         : "Preset „" + param + "“ fehlt");
