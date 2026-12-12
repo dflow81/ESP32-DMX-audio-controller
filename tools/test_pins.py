@@ -195,6 +195,24 @@ def t_save_roundtrip_restart():
         reset_pins()
 
 
+# ---------------- Task 2 ----------------
+
+def t_restore_keeps_pins_restart():
+    # Own backup, but with a different wiring in it → after the restore the device keeps its pins
+    st, txt = req("/api/backup", login=True)
+    assert st == 200, st
+    backup = json.loads(txt)
+    backup["pins"]["dmxTx"] = 23
+    backup["pins"]["buttons"][0]["fn"] = "prev"
+    try:
+        st, txt = req("/api/restore", backup, login=True)
+        assert st == 200, (st, txt)
+        wait_device()
+        assert pins()["pins"] == DEFAULTS, pins()["pins"]
+    finally:
+        reset_pins()
+
+
 TESTS = {k: v for k, v in globals().items() if k.startswith("t_")}
 
 
