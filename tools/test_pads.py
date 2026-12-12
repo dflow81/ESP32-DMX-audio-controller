@@ -8,6 +8,8 @@ Jeder Test stellt danach die vorherige Belegung wieder her.
 """
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -354,6 +356,77 @@ def t_hold_does_not_stop_autoshow():
         press(1, "down")
         press(1, "up")
         assert jget("/api/getConfig")["autoShow"] is True
+
+
+# ---------------- Task 4 ----------------
+
+def _mqtt_str(x):
+    b = x.encode()
+    return struct.pack("!H", len(b)) + b
+
+
+def _mqtt_packet(ptype, body):
+    n, rem = len(body), b""
+    while True:
+        d = n % 128
+        n //= 128
+        rem += bytes([d | (0x80 if n else 0)])
+        if not n:
+            return bytes([ptype]) + rem + body
+
+
+def _mqtt_read(sock):
+    hdr = sock.recv(1)
+    if not hdr:
+        raise AssertionError("MQTT-Verbindung geschlossen")
+    mult, n = 1, 0
+    while True:
+        d = sock.recv(1)[0]
+        n += (d & 127) * mult
+        mult *= 128
+        if not d & 128:
+            break
+    body = b""
+    while len(body) < n:
+        body += sock.recv(n - len(body))
+    return hdr[0], body
+
+
+def mqtt_subscribe(topic, broker=None):
+    """Kleiner MQTT-3.1.1-Client ohne Login. Gibt den Socket zurück oder wirft Skip."""
+    broker = broker or jget("/api/getConfig")["mqttCfg"]["host"]
+    sock = socket.create_connection((broker, 1883), timeout=4)
+    body = _mqtt_str("MQTT") + bytes([4, 2]) + struct.pack("!H", 30) + _mqtt_str("padtest%d" % os.getpid())
+    sock.sendall(_mqtt_packet(0x10, body))
+    t, b = _mqtt_read(sock)
+    if t != 0x20 or b[1] != 0:
+        sock.close()
+        raise Skip("Broker lehnt Verbindung ohne Login ab – bitte in Home Assistant prüfen")
+    sock.sendall(_mqtt_packet(0x82, struct.pack("!H", 1) + _mqtt_str(topic) + b"\x00"))
+    t, _ = _mqtt_read(sock)
+    assert t == 0x90, hex(t)
+    return sock
+
+
+def t_mqtt_room():
+    sock = mqtt_subscribe("dmxcontroller/room")
+    try:
+        with Restore():
+            with_pads({0: {"name": "Raum", "room": 30}})
+            time.sleep(0.3)
+            assert press(1)[0] == 200
+            t0 = time.time()
+            while time.time() - t0 < 3:
+                t, body = _mqtt_read(sock)
+                if t & 0xF0 == 0x30:
+                    tl = struct.unpack("!H", body[:2])[0]
+                    assert body[2:2 + tl] == b"dmxcontroller/room"
+                    assert json.loads(body[2 + tl:]) == {"brightness": 30}, body
+                    assert t & 1 == 0, "retained"
+                    return
+            raise AssertionError("keine Raumlicht-Nachricht")
+    finally:
+        sock.close()
 
 
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}

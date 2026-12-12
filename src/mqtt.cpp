@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include "mqtt.h"
 #include "state.h"
+#include "pads.h"
 
 #define MQTT_RETRY_MS      10000   // Connection attempt at most every 10 s
 #define MQTT_REFRESH_MS    30000   // Resend the state at least every 30 s
@@ -51,6 +52,59 @@ static void addDevice(JsonDocument &doc) {
 }
 
 static String presetNames;   // last announced preset list (re-announce on change)
+static uint32_t padRevSent = 0;   // pad assignment last announced (re-announce on change)
+static bool padsAnnounced = false;
+
+// Room light value from a pad press, sent by the MQTT task (-1 = nothing pending)
+static volatile int pendingRoom = -1;
+static void noteRoom(int brightness) {
+    if (state.mqttConnected) pendingRoom = brightness;   // not connected → dropped
+}
+
+// One HA button per used latched pad, a sensor "Aktive Taste"; free/hold pads: entry removed
+static void publishPadDiscovery() {
+    String names[PAD_COUNT];
+    bool show[PAD_COUNT];
+    {
+        StateLock lock;
+        padRevSent = state.padRev;
+        for (int i = 0; i < PAD_COUNT; i++) {
+            const Pad &p = state.pads[i];
+            show[i] = padUsed(p) && !p.hold;
+            names[i] = p.name.length() ? p.name : "Taste " + String(i + 1);
+        }
+    }
+    String json;
+    for (int i = 0; i < PAD_COUNT; i++) {
+        String cfg = "homeassistant/button/" + deviceId + "_pad" + String(i + 1) + "/config";
+        if (!show[i]) {
+            mqtt.publish(cfg.c_str(), "", true);
+            continue;
+        }
+        JsonDocument doc;
+        doc["name"] = names[i];
+        doc["unique_id"] = deviceId + "_pad" + String(i + 1);
+        doc["command_topic"] = topic("pad/set");
+        doc["payload_press"] = String(i + 1);
+        doc["availability_topic"] = topic("status");
+        addDevice(doc);
+        json = "";
+        serializeJson(doc, json);
+        mqtt.publish(cfg.c_str(), json.c_str(), true);
+    }
+    {
+        JsonDocument doc;
+        doc["name"] = "Aktive Taste";
+        doc["unique_id"] = deviceId + "_pad";
+        doc["state_topic"] = topic("pad");
+        doc["availability_topic"] = topic("status");
+        addDevice(doc);
+        json = "";
+        serializeJson(doc, json);
+        mqtt.publish(("homeassistant/sensor/" + deviceId + "_pad/config").c_str(), json.c_str(), true);
+    }
+    padsAnnounced = true;
+}
 
 static void publishDiscovery() {
     String json;
@@ -116,12 +170,12 @@ static void publishDiscovery() {
 }
 
 // --- Publish state ---
-static String lastLight, lastPreset;
+static String lastLight, lastPreset, lastPad;
 static int lastBpm = -1;
 
 static void publishState(bool force) {
     JsonDocument doc;
-    String preset = "–";
+    String preset = "–", pad = "–";
     {
         StateLock lock;
         doc["state"] = state.blackout ? "OFF" : "ON";
@@ -133,11 +187,16 @@ static void publishState(bool force) {
         doc["effect"] = state.currentEffect;
         int ap = state.activePreset;
         if (ap >= 0 && ap < (int)state.presets.size()) preset = state.presets[ap].name;
+        for (int i = 0; i < PAD_COUNT; i++) {
+            const Pad &p = state.pads[i];
+            if (!p.hold && padUsed(p) && padLit(i)) { pad = p.name.length() ? p.name : "Taste " + String(i + 1); break; }
+        }
     }
     String light;
     serializeJson(doc, light);
     if (force || light != lastLight) { mqtt.publish(topic("light").c_str(), light.c_str(), true); lastLight = light; }
     if (force || preset != lastPreset) { mqtt.publish(topic("preset").c_str(), preset.c_str(), true); lastPreset = preset; }
+    if (force || pad != lastPad) { mqtt.publish(topic("pad").c_str(), pad.c_str(), true); lastPad = pad; }
     int bpm = (state.bpm < 10) ? 0 : (int)roundf(state.bpm);
     if (force || bpm != lastBpm) { mqtt.publish(topic("bpm").c_str(), String(bpm).c_str(), true); lastBpm = bpm; }
 }
@@ -172,6 +231,9 @@ static void onMessage(char *t, byte *payload, unsigned int len) {
     } else if (tp == topic("preset/set")) {
         int idx = findPreset(msg);
         if (idx >= 0) applyPreset(idx, true);
+    } else if (tp == topic("pad/set")) {
+        int n = msg.toInt();   // 1…16; hold pads cannot be held from HA → ignored
+        if (n >= 1 && n <= PAD_COUNT && !state.pads[n - 1].hold) padPress(n - 1);
     }
 }
 
@@ -210,7 +272,10 @@ static void mqttTask(void *param) {
                     mqtt.publish(topic("status").c_str(), "online", true);
                     mqtt.subscribe(topic("light/set").c_str());
                     mqtt.subscribe(topic("preset/set").c_str());
+                    mqtt.subscribe(topic("pad/set").c_str());
+                    pendingRoom = -1;   // nothing old from before the connection
                     publishDiscovery();
+                    publishPadDiscovery();
                     publishState(true);
                     lastRefresh = now;
                     state.mqttConnected = true;
@@ -231,6 +296,14 @@ static void mqttTask(void *param) {
             for (auto &p : state.presets) names += p.name + "\n";
         }
         if (names != presetNames) publishDiscovery();
+        if (state.padRev != padRevSent || !padsAnnounced) publishPadDiscovery();
+
+        // Room light from a pad press (not retained: HA must not repeat it after its restart)
+        int room = __atomic_exchange_n((int *)&pendingRoom, -1, __ATOMIC_SEQ_CST);
+        if (room >= 0) {
+            String json = "{\"brightness\":" + String(room) + "}";
+            mqtt.publish(topic("room").c_str(), json.c_str(), false);
+        }
 
         bool refresh = now - lastRefresh > MQTT_REFRESH_MS;
         publishState(refresh);
@@ -248,6 +321,7 @@ void setupMqtt() {
 
     mqtt.setBufferSize(2048);   // Discovery with the effect list is larger than the default
     mqtt.setCallback(onMessage);
+    padRoomHook = noteRoom;
     mqtt.setSocketTimeout(2);
     xTaskCreatePinnedToCore(mqttTask, "mqttTask", 8192, NULL, 1, NULL, CORE_AUDIO);
 }
