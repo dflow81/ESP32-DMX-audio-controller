@@ -352,6 +352,27 @@ static void clock_wrap() {
     CHECK(m.recall() >= 0.97 && m.precision() >= 0.97, "wrap %.3f/%.3f", m.recall(), m.precision());
 }
 
+// Steady groove (discofox, schlager, pop): the beat strength stays high on every beat, so
+// Pump pulses evenly (beats with snare must not make the others look weak)
+static void steady_strength() {
+    for (const char *n : {"discofox_stop", "schlager_kick_13", "pop_90_gaps", "edm_128"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        double from = musicStart(sig) + 6000;
+        float mn = 1; int cnt = 0;
+        for (auto &e : r.beats) {
+            double t = e.ms + BEAT_LEAD_MS;
+            bool inBreak = false;
+            for (size_t i = 0; i + 1 < sig.truth.breakMs.size(); i += 2)
+                if (t > sig.truth.breakMs[i] - 500 && t < sig.truth.breakMs[i + 1] + 3000) inBreak = true;
+            if (t < from || inBreak || !e.sure) continue;
+            mn = fminf(mn, e.strength); cnt++;
+        }
+        printf("  %-20s min strength %.2f over %d beats\n", n, mn, cnt);
+        CHECK(mn >= 0.85, "%s min strength %.2f", n, mn);
+    }
+}
+
 static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
     analyse(synth(n));
@@ -374,6 +395,7 @@ static Test tests[] = {
     {"no_false_drops", no_false_drops},
     {"quieter", quieter},
     {"clock_wrap", clock_wrap},
+    {"steady_strength", steady_strength},
     {"debug_kicks", debug_kicks},   // only when named
     {"debug_run", debug_run},
 };

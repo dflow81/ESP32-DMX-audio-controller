@@ -306,6 +306,7 @@ Signal synth(const char *name) {
     if (n == "discofox_stop") {   // discofox: kick 4/4, one stop bar before the refrain → no drop
         double p = 60000.0 / 128;
         for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 128, 0.6f, true);
+        y.t.breakMs.push_back(ms); y.t.breakMs.push_back(ms + 4 * p);   // the stop bar
         y.pad(ms, 4 * p, 3000); ms += 4 * p; y.crash(ms, 6000);
         for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 128, 1.2f, true);
         y.beats(0, ms, 128);

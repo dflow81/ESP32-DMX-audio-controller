@@ -105,6 +105,8 @@ struct BeatTracker::Impl {
     double nextBeat;             // true time of the next beat (ms)
     double lastBeatOut;          // true time of the last output beat (−1 = none)
     double pendingBeat;          // beat whose strength is still to be measured (−1 = none)
+    float barB[4];               // beat strengths of the last 4 beats
+    int barPos;
     float onsetRef;              // typical onset at a beat (groove)
     float strength;
 
@@ -184,6 +186,8 @@ struct BeatTracker::Impl {
         lastBeatOut = -1;
         pendingBeat = -1;
         onsetRef = 0;
+        for (float &v : barB) v = 1;
+        barPos = 0;
         strength = 1;
         silentSince = 0;
         silent = false;
@@ -626,7 +630,12 @@ struct BeatTracker::Impl {
         if (onsetRef == 0) onsetRef = m;
         else if (m > onsetRef * 0.5f) onsetRef += 0.1f * (m - onsetRef);   // learn only from real beats
         float b = onsetRef > 0 ? fminf(1.0f, m / onsetRef) : 1.0f;
-        strength = 0.5f * strength + 0.5f * b;
+        // Strongest beat of the last bar: beats without snare (1 and 3) don't look weak next
+        // to 2 and 4, only a whole quiet bar (breakdown) lowers the strength
+        barB[barPos] = b;
+        barPos = (barPos + 1) % 4;
+        float target = fmaxf(fmaxf(barB[0], barB[1]), fmaxf(barB[2], barB[3]));
+        strength = 0.5f * strength + 0.5f * target;
         pendingBeat = -1;
     }
 };
