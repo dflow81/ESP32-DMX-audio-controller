@@ -687,11 +687,39 @@ struct BeatTracker::Impl {
         return true;
     }
 
+    // Beat length from the kicks on the grid through t: straight line through (beat number,
+    // kick time). Needs kicks spread over ≥ 4 beats. 0 = no estimate.
+    double kickGridPeriod(double t) {
+        double sn = 0, sk = 0, snn = 0, snk = 0;
+        int m = 0, nMin = 0, nMax = 0;
+        for (int j = 0; j < KICK_RING; j++) {
+            double rel = kickRing[j] - t;
+            int nb = (int)lround(rel / period);
+            if (fabs(rel - nb * period) >= KICK_GRID_TOL) continue;
+            sn += nb; sk += rel; snn += (double)nb * nb; snk += nb * rel;
+            if (m == 0 || nb < nMin) nMin = nb;
+            if (m == 0 || nb > nMax) nMax = nb;
+            m++;
+        }
+        if (m < KICK_GRID_MIN || nMax - nMin < 4) return 0;
+        double den = m * snn - sn * sn;
+        return den > 0 ? (m * snk - sn * sk) / den : 0;
+    }
+
     void checkPhase(uint32_t now) {
         double kt;
         if (!steadyKicks(now) && !kickGrid(now, kt)) { phaseOffSince = 0; return; }
         double kickT;
         bool kickAnchor = kickGrid(now, kickT);
+        if (kickAnchor) {
+            // The kicks give the beat length precisely (the clock may have run free through a
+            // breakdown at a slightly different tempo; the phase loop alone pulls it over slowly)
+            double kp = kickGridPeriod(kickT);
+            if (kp > 0 && fabs(kp - period) < 0.04 * period) {
+                period += 0.5 * (kp - period);
+                refPeriod = kp;
+            }
+        }
         double e = gridError(kickAnchor ? kickT : combPhase(now));
         if (fabs(e) <= PHASE_WIN * period) { phaseOffSince = 0; return; }
         if (phaseOffSince == 0) phaseOffSince = now;

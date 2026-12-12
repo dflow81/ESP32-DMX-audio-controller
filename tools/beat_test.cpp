@@ -216,6 +216,22 @@ static void tempo_change() {
     CHECK(m.recall() >= 0.9, "recall");
 }
 
+// The drop comes back at a slightly different tempo (clock ran free through the breakdown):
+// the kicks pull the clock's tempo over, it must not keep slipping off them
+static void drop_tempo() {
+    Signal sig = synth("drop_faster");
+    Run r = analyse(sig);
+    double d = sig.truth.dropsMs[0];
+    Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, d + 6000);
+    float bpm = r.steps.empty() ? 0 : r.steps.back().bpm, worst = 136;
+    for (auto &st : r.steps) if (st.ms > d + 5000 && fabs(st.bpm - 136) > fabs(worst - 136)) worst = st.bpm;
+    printf("  drop_faster          after drop recall %.3f precision %.3f bpm %.1f, from drop+5 s worst %.1f\n",
+           m.recall(), m.precision(), bpm, worst);
+    CHECK(fabs(worst - 136) <= 0.5, "bpm 5 s after drop %.1f", worst);
+    CHECK(m.recall() >= 0.95 && m.precision() >= 0.95, "after drop %.3f/%.3f", m.recall(), m.precision());
+    CHECK(fabs(bpm - 136) <= 0.5, "bpm %.1f", bpm);
+}
+
 static void start_from_silence() {
     Signal sig = synth("start_from_silence");
     Run r = analyse(sig);
@@ -400,6 +416,7 @@ static Test tests[] = {
     {"beats_schlager_pop", beats_schlager_pop},
     {"beats_breakdown", beats_breakdown},
     {"tempo_change", tempo_change},
+    {"drop_tempo", drop_tempo},
     {"start_from_silence", start_from_silence},
     {"music_stops", music_stops},
     {"noise_beats", noise_beats},

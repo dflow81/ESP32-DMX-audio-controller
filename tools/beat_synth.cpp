@@ -281,6 +281,20 @@ Signal synth(const char *name) {
         ms = edmBars(y, ms, 128, 16);
         return finish(y, 128);
     }
+    if (n == "drop_faster") {   // after the breakdown the drop runs 1.5 % faster (clock tempo off)
+        ms = edmBars(y, 0, 134, 16);
+        ms = breakdown(y, ms, 134, 8, true);
+        y.t.dropsMs.push_back(ms);
+        // bass hits half a beat early (a real track: the detector counts some as kicks) and a
+        // loud off-beat stab: the onset peaks don't sit on the kicks
+        double p = 60000.0 / 136;
+        for (int i = 0; i < 32 * 4; i++) {
+            if (i % 2) y.kick(ms + i * p - p / 2, 26000 * 0.8f);
+            y.snare(ms + i * p + p * 0.3, 14000);
+        }
+        ms = edmBars(y, ms, 136, 32);
+        return finish(y, 136);
+    }
     if (n == "start_from_silence") {
         y.ensure(5000);
         ms = edmBars(y, 5000, 128, 16);
@@ -385,6 +399,6 @@ const std::vector<const char *> &synthNames() {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
         "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
-        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break"};
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break", "drop_faster"};
     return names;
 }
