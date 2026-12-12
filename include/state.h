@@ -134,6 +134,7 @@ struct MhPosition {
     std::vector<HeadPos> heads;
 };
 #include "pads.h"
+#include "pins.h"
 #define MAX_PRESETS      16
 #define PRESET_NAME_MAX  24
 
@@ -341,6 +342,7 @@ struct ControllerState {
 
     // Pads (page "Tasten")
     Pad pads[PAD_COUNT];
+    PinConfig pins = pinDefaults(); // Wiring (page System → Anschlüsse), applied at boot
     volatile uint32_t padRev = 0;       // counts saves of the assignment (stale-save protection)
     int lastRoomSent = -1;              // last room light value sent (-1 = none yet)
     volatile unsigned long manualFlashUntil = 0; // Flash pad: white while held (keepalive like strobe)

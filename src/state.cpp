@@ -432,6 +432,7 @@ bool importConfigJson(const char *json, size_t len, String &error) {
     doc["auth"]["pass"] = state.authPass;   // Keep the device's passwords
     doc["auth"]["otaPass"] = state.otaPass;
     doc["auth"]["apPass"] = state.apPass;
+    pinsToJson(state.pins, doc["pins"].to<JsonObject>());   // A foreign backup must not rewire this device
 
     ConfigBlobs blobs;
     splitConfigDoc(doc, blobs);
@@ -617,6 +618,9 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
 
     // Pads (own NVS entry, in the backup as "pads")
     padsToJson(doc["pads"].to<JsonArray>());
+
+    // Pin assignment (in the backup for reference; a restore keeps the device's own)
+    pinsToJson(state.pins, doc["pins"].to<JsonObject>());
 
     // Microphone calibration
     JsonObject cal = doc["calibration"].to<JsonObject>();
@@ -935,6 +939,11 @@ void loadConfig() {
 
     // Pads
     padsFromJson(doc["pads"].as<JsonArrayConst>());
+
+    // Pin assignment: missing = factory layout; anything invalid → whole layout to factory
+    bool pinsReset = false;
+    state.pins = loadPinsOrDefault(doc["pins"], psramFound(), &pinsReset);
+    if (pinsReset) Serial.println("Pins ungültig – Werkseinstellung");
 
     // Microphone calibration
     JsonObject cal = doc["calibration"].as<JsonObject>();

@@ -122,6 +122,89 @@ void registerSystemRoutes() {
         scheduleRestart(1500);
     });
 
+    // API: pin assignment (page System → "Anschlüsse"). Applied at boot → saving restarts.
+    server.on("/api/pins", HTTP_GET, [](AsyncWebServerRequest *req){
+        JsonDocument doc;
+        bool psram = psramFound();
+        PinConfig cur;
+        {
+            StateLock lock;
+            cur = state.pins;
+        }
+        pinsToJson(cur, doc["pins"].to<JsonObject>());
+        pinsToJson(pinDefaults(), doc["defaults"].to<JsonObject>());
+        JsonArray out = doc["out"].to<JsonArray>();
+        JsonArray in = doc["in"].to<JsonArray>();
+        for (int p = 0; p < 40; p++) {
+            if (pinAllowed(p, ROLE_OUT, psram)) out.add(p);
+            if (pinAllowed(p, ROLE_IN, psram)) in.add(p);
+        }
+        doc["psram"] = psram;
+        int8_t esc[PIN_BUTTONS];
+        int n = escapePins(cur, esc);
+        JsonArray e = doc["escape"].to<JsonArray>();
+        for (int i = 0; i < n; i++) e.add(esc[i]);
+        String json;
+        serializeJson(doc, json);
+        req->send(200, "application/json", json);
+    });
+
+    // ?check=1 only validates (no login, nothing saved); otherwise login like the Wi-Fi
+    // (not needed via the hotspot: way out of a bad layout), save and restart
+    server.on("/api/pins", HTTP_POST, [](AsyncWebServerRequest *req){
+            if (!req->hasParam("check") && !wifiChangeAllowed(req)) req->requestAuthentication();
+        }, NULL,
+    [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total){
+        bool checkOnly = req->hasParam("check");
+        if (!checkOnly && !wifiChangeAllowed(req)) return;
+        const char *body = collectBody(req, data, len, index, total);
+        if (!body) return;
+
+        JsonDocument doc;
+        PinConfig cfg;
+        if (deserializeJson(doc, body, total) || !pinsFromJson(doc.as<JsonObjectConst>(), cfg)) {
+            req->send(400, "text/plain", "Ungültige Pin-Angaben");
+            return;
+        }
+        const char *err = validatePins(cfg, psramFound());
+        if (err) { req->send(400, "text/plain", err); return; }
+        if (checkOnly) {
+            JsonDocument res;
+            res["ok"] = true;
+            int8_t esc[PIN_BUTTONS];
+            int n = escapePins(cfg, esc);
+            JsonArray e = res["escape"].to<JsonArray>();
+            for (int i = 0; i < n; i++) e.add(esc[i]);
+            String json;
+            serializeJson(res, json);
+            req->send(200, "application/json", json);
+            return;
+        }
+        bool saved;
+        {
+            StateLock lock;
+            state.pins = cfg;
+            saved = saveConfig();
+        }
+        if (!saved) { req->send(500, "text/plain", "Speichern fehlgeschlagen"); return; }
+        req->send(200, "text/plain", "OK");
+        scheduleRestart(1500);
+    });
+
+    // Pins back to the factory layout → restart (own name: "/api/pins" also matches "/api/pins/…")
+    server.on("/api/resetPins", HTTP_POST, [](AsyncWebServerRequest *req){
+        if (!wifiChangeAllowed(req)) { req->requestAuthentication(); return; }
+        bool saved;
+        {
+            StateLock lock;
+            state.pins = pinDefaults();
+            saved = saveConfig();
+        }
+        if (!saved) { req->send(500, "text/plain", "Speichern fehlgeschlagen"); return; }
+        req->send(200, "text/plain", "OK");
+        scheduleRestart(1500);
+    });
+
     // API: task load (to check the distribution across the cores)
     server.on("/api/load", HTTP_GET, [](AsyncWebServerRequest *req){
         static uint32_t lastFrames = 0;
