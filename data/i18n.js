@@ -85,6 +85,63 @@
             "Shows live what the controller sends on every channel and lets you set single channels by hand.",
         "Update & Backup": "Update & backup",
         // --- Menu & general ---
+        "Menü": "Menu", "Fertig": "Done",
+        "Zum Ändern oder Löschen des WLANs fragt der Browser nach dem Update-Login (Benutzer „admin“ und Update-Passwort, bei eingeschaltetem Passwortschutz dessen Zugangsdaten). Über den Hotspot geht es ohne.":
+            "To change or delete the Wi-Fi, the browser asks for the update login (user “admin” and the update password; with password protection on: its login). Not needed via the hotspot.",
+        "Eigenes Lauflicht (Seite Lauflicht)": "Custom chase (Chases page)",
+        "Alle Lampen in der Grundfarbe.":
+            "All lamps in the base color.",
+        "Alle Lampen wechseln gemeinsam langsam durch alle Farben.":
+            "All lamps slowly cycle through all colors together.",
+        "Regenbogen, der über die Lampen wandert.":
+            "A rainbow moving across the lamps.",
+        "Welle zwischen zwei Farben (Rot/Grün oder Palettenfarbe 1 und 2).":
+            "Wave between two colors (red/green or palette colors 1 and 2).",
+        "Alle Lampen pulsieren gemeinsam (Rot oder Palettenfarben).":
+            "All lamps pulse together (red or palette colors).",
+        "Polarlicht: Blau-Grün-Welle über die Lampen.":
+            "Northern lights: blue-green wave across the lamps.",
+        "Meer: Blau-Türkis-Welle über die Lampen.":
+            "Ocean: blue-turquoise wave across the lamps.",
+        "Sonnenuntergang: warmes Rot-Orange, langsam schwankend.":
+            "Sunset: warm red-orange, slowly drifting.",
+        "Feuer: flackerndes Rot-Orange, jede Lampe für sich.":
+            "Fire: flickering red-orange, each lamp on its own.",
+        "Kerzenlicht: ruhiges warmes Flackern.":
+            "Candlelight: calm warm flicker.",
+        "Ein Licht läuft von Lampe zu Lampe (Rot oder Palettenfarben).":
+            "A light runs from lamp to lamp (red or palette colors).",
+        "Ein Licht läuft hin und her (Rot oder Palettenfarben).":
+            "A light runs back and forth (red or palette colors).",
+        "Alle Lampen wechseln im Takt gemeinsam auf eine zufällige Farbe.":
+            "All lamps switch to one random color together on the beat.",
+        "Jede Lampe wechselt im Takt auf eine eigene kräftige Farbe.":
+            "Each lamp switches to its own strong color on the beat.",
+        "Lichtorgel: Bass rot, Mitten grün, Höhen blau – je Lampe ein Band.":
+            "Light organ: bass red, mids green, highs blue – one band per lamp.",
+        "Alle Lampen leuchten bei jedem Kick hell auf und klingen ab.":
+            "All lamps flash brightly on every kick and fade out.",
+        "Grundfarbe gedimmt, bei jeder Snare ein weißer Blitz.":
+            "Base color dimmed, a white flash on every snare.",
+        "Die Bass-Lautstärke läuft als Welle von der ersten zur letzten Lampe.":
+            "The bass volume runs as a wave from the first to the last lamp.",
+        "Weißer Stroboskop-Blitz im Effekt-Tempo.":
+            "White strobe flash at the effect speed.",
+        "Kurzer, harter weißer Blitz im Effekt-Tempo.":
+            "Short, hard white flash at the effect speed.",
+        "Weiße Blitze zufällig verteilt auf die Lampen.":
+            "White flashes randomly across the lamps.",
+        "Funkeln: einzelne Lampen blitzen weiß auf und verglimmen.":
+            "Sparkle: single lamps flash white and fade.",
+        "Weiße Helligkeitswelle über die Lampen.":
+            "White brightness wave across the lamps.",
+        "Weißes Lauflicht von Lampe zu Lampe.":
+            "White chase from lamp to lamp.",
+        "Weißes Lauflicht hin und her.":
+            "White chase back and forth.",
+        "Weniger anzeigen": "Show less", "Alle 512 Kanäle anzeigen": "Show all 512 channels",
+        "⚡ = Energie für die Auto-Show nach Musik (tippen: aus → ruhig → mittel → wild). ✕ löscht das Preset.":
+            "⚡ = energy for the music-driven auto show (tap: off → calm → medium → wild). ✕ deletes the preset.",
         "WLAN": "Wi-Fi", "Lauflicht": "Chases", "Speichern": "Save", "Löschen": "Delete", "Testen": "Test",
         "Anzeigen": "Show", "Übernehmen": "Apply", "Pause": "Pause", "Weiter": "Resume", "aus": "off", "nie": "never",
         "Min": "min", "Name": "Name", "Typ": "Type", "Aktion": "Action", "Gruppe": "Group", "Funktion": "Function",

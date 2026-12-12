@@ -29,6 +29,19 @@
         ["update",  "/update",    "Update"],
     ];
 
+    // Moving head entry only when one is set up (remembered so the menu doesn't jump on load)
+    const MH_KEY = "dmx.hasMH";
+    function updateMhLink(nav, page) {
+        const link = nav.querySelector('a[data-id="mh"]');
+        const apply = has => { if (link) link.hidden = !has && page !== "mh"; };
+        apply(localStorage.getItem(MH_KEY) !== "0");
+        fetch("/api/fixtures").then(r => r.json()).then(list => {
+            const has = Array.isArray(list) && list.length > 0;
+            localStorage.setItem(MH_KEY, has ? "1" : "0");
+            apply(has);
+        }).catch(() => {});
+    }
+
     function buildNav() {
         const nav = document.querySelector("nav.nav");
         if (!nav) return;
@@ -39,16 +52,37 @@
         logo.className = "nav-logo";
         logo.alt = "";
         nav.appendChild(logo);
+
+        // Phones: name of the current page + ☰ button, the links open below as a grid
+        const current = PAGES.find(p => p[0] === page);
+        const cur = document.createElement("span");
+        cur.className = "nav-current";
+        cur.textContent = current ? current[2] : "";
+        nav.appendChild(cur);
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "nav-toggle";
+        toggle.textContent = "☰";
+        toggle.setAttribute("aria-label", "Menü");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.onclick = () => {
+            const open = nav.classList.toggle("open");
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        };
+        nav.appendChild(toggle);
+
         const links = document.createElement("div");
         links.className = "nav-links";
         PAGES.forEach(([id, href, label]) => {
             const a = document.createElement("a");
             a.href = href;
             a.textContent = label;
+            a.dataset.id = id;
             if (id === page) a.className = "active";
             links.appendChild(a);
         });
         nav.appendChild(links);
+        updateMhLink(nav, page);
     }
 
     // --- Toast ---

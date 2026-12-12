@@ -778,8 +778,14 @@ function loadPresets() {
             btn.className = "preset-btn";
             btn.dataset.id = p.id;
             btn.style.borderLeftColor = p.color;
-            btn.textContent = p.name;
-            btn.dataset.noi18n = "";
+            const nm = document.createElement("span");
+            nm.className = "pn";
+            nm.textContent = p.name;
+            nm.dataset.noi18n = "";
+            const sub = document.createElement("span");
+            sub.className = "ps";
+            sub.textContent = `${effectLabel(p.effect)} · ${Math.round(p.master * 100 / 255)} %`;
+            btn.append(nm, sub);
             btn.title = `${p.effect}, Speed ${p.speed} ms, Master ${p.master}`;
             btn.onclick = () => loadPreset(p.id, p.name);
 
@@ -803,6 +809,15 @@ function loadPresets() {
         });
         markActivePreset();
     });
+}
+
+// Delete and energy only in edit mode (fewer mistaps on the phone)
+function togglePresetEdit() {
+    const on = document.getElementById("presetButtons").classList.toggle("editing");
+    document.querySelectorAll(".edit-only").forEach(el => el.classList.toggle("show", on));
+    const b = document.getElementById("presetEditBtn");
+    b.textContent = on ? "Fertig" : "Bearbeiten";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
 function markActivePreset() {
@@ -889,9 +904,39 @@ const EFFECT_GROUPS = [
     ["Strobe & Weiß", ["strobe", "fullstrobe", "randomstrobe", "sparkle", "dimmerwave", "dimmerchase", "dimmerbounce"]],
 ];
 
+// Short description per effect (tooltip; long press on phones)
+const EFFECT_INFO = {
+    static: "Alle Lampen in der Grundfarbe.",
+    fade: "Alle Lampen wechseln gemeinsam langsam durch alle Farben.",
+    rainbow: "Regenbogen, der über die Lampen wandert.",
+    dualwave: "Welle zwischen zwei Farben (Rot/Grün oder Palettenfarbe 1 und 2).",
+    pulse: "Alle Lampen pulsieren gemeinsam (Rot oder Palettenfarben).",
+    aurora: "Polarlicht: Blau-Grün-Welle über die Lampen.",
+    ocean: "Meer: Blau-Türkis-Welle über die Lampen.",
+    sunset: "Sonnenuntergang: warmes Rot-Orange, langsam schwankend.",
+    fire: "Feuer: flackerndes Rot-Orange, jede Lampe für sich.",
+    candle: "Kerzenlicht: ruhiges warmes Flackern.",
+    chase: "Ein Licht läuft von Lampe zu Lampe (Rot oder Palettenfarben).",
+    bounce: "Ein Licht läuft hin und her (Rot oder Palettenfarben).",
+    disco: "Alle Lampen wechseln im Takt gemeinsam auf eine zufällige Farbe.",
+    disco2: "Jede Lampe wechselt im Takt auf eine eigene kräftige Farbe.",
+    lightorgan: "Lichtorgel: Bass rot, Mitten grün, Höhen blau – je Lampe ein Band.",
+    pump: "Alle Lampen leuchten bei jedem Kick hell auf und klingen ab.",
+    snareflash: "Grundfarbe gedimmt, bei jeder Snare ein weißer Blitz.",
+    basswave: "Die Bass-Lautstärke läuft als Welle von der ersten zur letzten Lampe.",
+    strobe: "Weißer Stroboskop-Blitz im Effekt-Tempo.",
+    fullstrobe: "Kurzer, harter weißer Blitz im Effekt-Tempo.",
+    randomstrobe: "Weiße Blitze zufällig verteilt auf die Lampen.",
+    sparkle: "Funkeln: einzelne Lampen blitzen weiß auf und verglimmen.",
+    dimmerwave: "Weiße Helligkeitswelle über die Lampen.",
+    dimmerchase: "Weißes Lauflicht von Lampe zu Lampe.",
+    dimmerbounce: "Weißes Lauflicht hin und her.",
+};
+
 function buildEffectButtons() {
     const container = document.getElementById("effectButtons");
-    const btn = e => `<button id="btn-${e}" class="effect-btn"${e.startsWith("user") ? " data-noi18n" : ""} onclick="setEffect('${e}')">${esc(effectLabel(e))}</button>`;
+    const info = e => EFFECT_INFO[e] ? ` title="${esc(EFFECT_INFO[e])}"` : (e.startsWith("user") ? ` title="${esc(t("Eigenes Lauflicht (Seite Lauflicht)"))}"` : "");
+    const btn = e => `<button id="btn-${e}" class="effect-btn"${e.startsWith("user") ? " data-noi18n" : ""}${info(e)} onclick="effectClick(event, '${e}')">${esc(effectLabel(e))}</button>`;
     const groups = EFFECT_GROUPS.map(([title, list]) => [title, list.filter(e => effects.includes(e))]);
     const listed = groups.flatMap(g => g[1]);
     const own = effects.filter(e => !listed.includes(e));   // custom chases user1…user4
@@ -899,6 +944,29 @@ function buildEffectButtons() {
     container.innerHTML = groups.filter(g => g[1].length).map(([title, list]) =>
         `<div class="fx-cat">${esc(title)}</div><div class="fx-grid">${list.map(btn).join("")}</div>`
     ).join("");
+    setupEffectLongPress(container);
+}
+
+// Long press (phones have no tooltips): show the description instead of switching the effect
+let effectLongPressed = false;
+function setupEffectLongPress(container) {
+    if (container.dataset.lp) return;
+    container.dataset.lp = "1";
+    let timer = null;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    container.addEventListener("pointerdown", e => {
+        const b = e.target.closest(".effect-btn");
+        effectLongPressed = false;
+        if (!b || !b.title) return;
+        timer = setTimeout(() => { effectLongPressed = true; toast(b.title); }, 500);
+    });
+    ["pointerup", "pointerleave", "pointercancel", "pointermove"].forEach(ev =>
+        container.addEventListener(ev, e => { if (ev !== "pointermove" || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) cancel(); }));
+    container.addEventListener("contextmenu", e => { if (e.target.closest(".effect-btn")) e.preventDefault(); });
+}
+function effectClick(e, name) {
+    if (effectLongPressed) { effectLongPressed = false; return; }
+    setEffect(name);
 }
 
 let currentEffect = "";
@@ -906,6 +974,7 @@ function setEffect(name, sendRequest = true) {
     currentEffect = name;
     if(sendRequest) api("/api/setEffect?name=" + encodeURIComponent(name));
     document.getElementById("activeEffect").textContent = effectLabel(name);
+    document.getElementById("dockEffect").textContent = effectLabel(name);
     
     // Reset all buttons
     document.querySelectorAll(".effect-btn").forEach(btn => btn.classList.remove("active"));
