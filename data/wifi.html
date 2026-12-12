@@ -666,7 +666,7 @@ function pinsChanged() {
     const esc = pinEscape(p, uses), el = document.getElementById("pinEscape");
     el.style.color = esc.length ? "" : "var(--danger)";
     el.textContent = esc.length ? `Notausgang (Passwort vergessen): beim Einschalten GPIO ${esc.join(", ")} gedrückt halten`
-        : "Kein Notausgang belegt – lege einen Tap-Taster an";
+        : "Kein Notausgang belegt – lege einen Tap-Taster an. Ohne Notausgang hilft bei vergessenem Passwort nur Neu-Aufspielen per USB mit Löschen aller Einstellungen.";
 }
 
 function loadPins() {

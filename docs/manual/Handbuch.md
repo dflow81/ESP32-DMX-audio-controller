@@ -472,8 +472,11 @@ Ab Werk: 25 Strobe, 26 Blackout, 27 Nebel, 14 Tap‑Tempo, 13 nächstes Preset.
 Wer beim Einschalten einen Taster mit Funktion **Tap‑Tempo** gedrückt hält (nicht an GPIO 34–39),
 schaltet den Passwortschutz aus und setzt Update‑ und Hotspot‑Passwort auf Werkseinstellung zurück.
 Gibt es keinen solchen Taster, gilt GPIO 14 – aber nur, wenn GPIO 14 sonst nicht belegt ist. Die Seite
-zeigt, welcher Pin der Notausgang ist, und warnt, wenn es keinen gibt. Ohne Notausgang hilft der
-Hotspot: dort **Pins auf Werkseinstellung** – dann ist GPIO 14 wieder der Tap‑Taster.
+zeigt, welcher Pin der Notausgang ist, und warnt, wenn es keinen gibt – also am besten immer einen
+Tap‑Taster belegen. Ohne Notausgang hilft bei vergessenem Passwort nur, die Firmware per USB neu
+aufzuspielen und dabei den Speicher zu löschen (alle Einstellungen gehen verloren; vorher ein Backup
+machen). Solange du das Passwort noch weißt bzw. der Passwortschutz aus ist, kommst du jederzeit an
+**Pins auf Werkseinstellung** – über den Hotspot auch ohne Update‑Login.
 
 ---
 

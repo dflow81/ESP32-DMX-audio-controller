@@ -241,6 +241,17 @@ def t_page_has_pins_section():
     assert "include/buttons.h" not in html
 
 
+def t_no_escape_warning_names_usb():
+    # Without an escape pin, a forgotten password can only be fixed by flashing via USB
+    st, html = req("/wifi")
+    assert st == 200, st
+    assert "Kein Notausgang belegt – lege einen Tap-Taster an. Ohne Notausgang hilft bei vergessenem Passwort nur" in html
+    for f in ("docs/manual/Handbuch.md", "docs/manual/Manual.en.md"):
+        txt = open(os.path.join(os.path.dirname(__file__), "..", f), encoding="utf-8").read()
+        assert "dort **Pins auf Werkseinstellung** – dann ist GPIO 14" not in txt, f
+        assert "USB" in txt.split("otausgang")[-1] or "USB" in txt.split("mergency reset (forgotten")[-1], f
+
+
 TESTS = {k: v for k, v in globals().items() if k.startswith("t_")}
 
 

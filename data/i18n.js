@@ -360,7 +360,8 @@
             "Connect each button between GPIO and GND (no resistors needed). GPIO 34–39 have no built-in pull-up: add a resistor (e.g. 10 kΩ) to 3.3 V there. With “Pad” the button triggers a pad of the",
         "aus – Halte-Tasten wirken, solange er gedrückt ist.": "page – hold pads act while it is held down.",
         "Pins speichern": "Save pins", "Pins auf Werkseinstellung": "Reset pins to factory",
-        "Kein Notausgang belegt – lege einen Tap-Taster an": "No emergency reset assigned – add a tap button",
+        "Kein Notausgang belegt – lege einen Tap-Taster an. Ohne Notausgang hilft bei vergessenem Passwort nur Neu-Aufspielen per USB mit Löschen aller Einstellungen.":
+            "No emergency reset assigned – add a tap button. Without one, a forgotten password can only be fixed by reflashing via USB and erasing all settings.",
         "Der Controller startet neu, das Licht ist kurz aus. Pins speichern?":
             "The controller restarts, the lights go off briefly. Save pins?",
         "Alle Pins auf Werkseinstellung setzen? Der Controller startet neu, das Licht ist kurz aus.":

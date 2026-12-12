@@ -466,8 +466,11 @@ Factory setting: 25 strobe, 26 blackout, 27 fog, 14 tap tempo, 13 next preset.
 Holding a button with the function **Tap tempo** (not on GPIO 34–39) while powering on turns password
 protection off and resets the update and hotspot passwords to the factory defaults. If there is no such
 button, GPIO 14 is used – but only if GPIO 14 is not otherwise in use. The page shows which pin is the
-emergency reset and warns if there is none. Without one, use the hotspot: **Reset pins to factory**
-there – then GPIO 14 is the tap button again.
+emergency reset and warns if there is none – so best always assign a tap button. Without an emergency
+reset, a forgotten password can only be fixed by flashing the firmware via USB and erasing the memory
+(all settings are lost; make a backup beforehand). As long as you still know the password, or password
+protection is off, **Reset pins to factory** is always available – via the hotspot even without the
+update login.
 
 ---
 
