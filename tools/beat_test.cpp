@@ -143,6 +143,122 @@ static void kick_recall() {
     CHECK(r.kicks.size() <= 2, "noise kicks %d", (int)r.kicks.size());
 }
 
+// ---------------- Task 3: tempo + beat clock ----------------
+static double musicStart(const Signal &sig) { return sig.truth.beatsMs.empty() ? 0 : sig.truth.beatsMs[0]; }
+
+static Match beatMatch(const Signal &sig, const Run &r, double fromMs = -1) {
+    if (fromMs < 0) fromMs = musicStart(sig) + 4000;   // settling time
+    double to = sig.truth.silenceFromMs >= 0 ? sig.truth.silenceFromMs : 1e12;
+    return match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, fromMs, to);
+}
+
+static float bpmAtEnd(const Run &r) { return r.steps.empty() ? 0 : r.steps.back().bpm; }
+
+static void checkBeats(const char *n, double minRecall, double minPrec, double bpm, double bpmTol) {
+    Signal sig = synth(n);
+    Run r = analyse(sig);
+    Match m = beatMatch(sig, r);
+    float b = bpmAtEnd(r);
+    printf("  %-20s beats recall %.3f precision %.3f (miss %d extra %d) bpm %.1f err %+.0f ms\n", n,
+           m.recall(), m.precision(), m.miss, m.extra, b, m.meanErr);
+    CHECK(m.recall() >= minRecall, "%s recall", n);
+    CHECK(m.precision() >= minPrec, "%s precision", n);
+    if (bpm > 0) CHECK(fabs(b - bpm) <= bpmTol, "%s bpm %.1f", n, b);
+}
+
+static void beats_edm() {
+    checkBeats("edm_128", 0.97, 0.97, 128, 1);
+    checkBeats("edm_sub_bass", 0.97, 0.97, 128, 1);
+    checkBeats("edm_140", 0.97, 0.97, 140, 1);
+    checkBeats("edm_124", 0.97, 0.97, 124, 1);
+}
+
+static void beats_schlager_pop() {
+    checkBeats("schlager_kick_13", 0.95, 0.95, 130, 2);
+    checkBeats("schlager_refrain", 0.95, 0.95, 130, 2);
+    checkBeats("pop_90_gaps", 0.90, 0.90, 90, 2);
+    checkBeats("rock_fill", 0.90, 0.90, 120, 2);
+}
+
+static void beats_breakdown() {
+    for (const char *n : {"edm_breakdown_drop", "edm_long_breakdown"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        double b0 = sig.truth.breakMs[0], b1 = sig.truth.breakMs[1];
+        Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, b0, b1);
+        double p = 60000.0 / sig.truth.bpmEnd;
+        double sIn = 0, sAfter = 0; int nIn = 0, nAfter = 0;
+        for (auto &e : r.beats) {
+            double t = e.ms + BEAT_LEAD_MS;
+            if (t > b0 + 4 * p && t < b1) { sIn += e.strength; nIn++; }
+            if (t > b1 + 2 * p && t < b1 + 10 * p) { sAfter += e.strength; nAfter++; }
+        }
+        sIn = nIn ? sIn / nIn : 1; sAfter = nAfter ? sAfter / nAfter : 0;
+        printf("  %-20s breakdown recall %.3f (miss %d)  strength in %.2f after %.2f\n", n, m.recall(), m.miss, sIn, sAfter);
+        CHECK(m.recall() >= 0.95, "%s breakdown recall", n);
+        CHECK(sIn < 0.5, "%s strength in breakdown %.2f", n, sIn);
+        CHECK(sAfter > 0.8, "%s strength after drop %.2f", n, sAfter);
+        Match all = beatMatch(sig, r);
+        CHECK(all.recall() >= 0.95 && all.precision() >= 0.95, "%s overall %.3f/%.3f", n, all.recall(), all.precision());
+    }
+}
+
+static void tempo_change() {
+    Signal sig = synth("tempo_change");
+    Run r = analyse(sig);
+    double change = 15 * 4 * 500.0;   // 15 bars at 120
+    bool ok = true; float worst = 128;
+    for (auto &st : r.steps) if (st.ms > change + 4000 && fabs(st.bpm - 128) > 1) { ok = false; worst = st.bpm; }
+    Match m = beatMatch(sig, r);
+    printf("  tempo_change         recall %.3f precision %.3f, after change bpm ok %d (%.1f)\n", m.recall(), m.precision(), ok, worst);
+    CHECK(ok, "bpm after change %.1f", worst);
+    CHECK(m.recall() >= 0.9, "recall");
+}
+
+static void start_from_silence() {
+    Signal sig = synth("start_from_silence");
+    Run r = analyse(sig);
+    double firstKick = sig.truth.kicksMs[0];
+    double firstBeat = r.beats.empty() ? 1e9 : r.beats[0].ms;
+    double minGap = 1e9;
+    for (size_t i = 1; i < r.beats.size(); i++) minGap = fmin(minGap, r.beats[i].ms - r.beats[i - 1].ms);
+    printf("  start_from_silence   first beat %+.0f ms after first kick, min gap %.0f ms\n", firstBeat - firstKick, minGap);
+    CHECK(firstBeat <= firstKick + 50, "first beat %.0f kick %.0f", firstBeat, firstKick);
+    CHECK(minGap >= 200, "double beat %.0f", minGap);
+    Match m = beatMatch(sig, r, firstKick);
+    printf("  start_from_silence   recall from first kick %.3f precision %.3f\n", m.recall(), m.precision());
+    CHECK(m.recall() >= 0.95 && m.precision() >= 0.95, "from start");
+}
+
+static void music_stops() {
+    Signal sig = synth("music_stops");
+    Run r = analyse(sig);
+    double stop = sig.truth.silenceFromMs;
+    bool bpmZero = true; int late = 0;
+    for (auto &st : r.steps) if (st.ms > stop + 5000 && st.bpm != 0) bpmZero = false;
+    for (auto &e : r.beats) if (e.ms > stop + 5000) late++;
+    printf("  music_stops          bpm 0 after 5 s: %d, beats after: %d\n", bpmZero, late);
+    CHECK(bpmZero, "bpm not 0");
+    CHECK(late == 0, "beats after stop %d", late);
+}
+
+static void noise_beats() {
+    Run r = analyse(synth("noise_only"));
+    bool sure = false;
+    for (auto &st : r.steps) sure |= st.sure;
+    printf("  noise_only           beats %d sure %d\n", (int)r.beats.size(), sure);
+    CHECK(r.beats.size() <= 2, "beats %d", (int)r.beats.size());
+    CHECK(!sure, "tempo sure on noise");
+}
+
+static void latency() {
+    Signal sig = synth("edm_128");
+    Run r = analyse(sig);
+    Match m = match(r.beats, sig.truth.beatsMs, 0, 100, 4000);
+    printf("  latency              mean beat − truth %+.1f ms (hit %d)\n", m.meanErr, m.hit);
+    CHECK(fabs(m.meanErr + BEAT_LEAD_MS) <= 15, "mean err %.1f", m.meanErr);
+}
+
 // Diagnosis (not a test): kick-band energy around the first kicks of a scenario
 static void debug_kicks() {
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
@@ -159,11 +275,25 @@ static void debug_kicks() {
     });
 }
 
+static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
+    const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
+    analyse(synth(n));
+}
+
 struct Test { const char *name; void (*fn)(); };
 static Test tests[] = {
     {"fft_sine", fft_sine},
     {"kick_recall", kick_recall},
+    {"beats_edm", beats_edm},
+    {"beats_schlager_pop", beats_schlager_pop},
+    {"beats_breakdown", beats_breakdown},
+    {"tempo_change", tempo_change},
+    {"start_from_silence", start_from_silence},
+    {"music_stops", music_stops},
+    {"noise_beats", noise_beats},
+    {"latency", latency},
     {"debug_kicks", debug_kicks},   // only when named
+    {"debug_run", debug_run},
 };
 
 int main(int argc, char **argv) {
