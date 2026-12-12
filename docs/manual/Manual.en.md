@@ -222,6 +222,8 @@ start a preset and set the ceiling light to 20 %.
    - **Light action** with preset, effect or color selection,
    - **Behavior**: latch or hold (fixed for strobe/flash and cue list/auto show),
    - **Room light**: *don't change*, *Off* or *dim to …* 1–100 %.
+   - **Drop detection**: *don't change*, *on* or *off* – e.g. a schlager pad without drops, an EDM
+     pad with drops. A hold pad only switches it while pressed.
 3. **Apply** saves it in the controller right away; all devices see the new assignment.
    **Clear pad** frees the pad again.
 4. **Done** ends editing.

@@ -35,6 +35,7 @@ void normalizePad(Pad &p) {
     if (p.act == PAD_STROBE || p.act == PAD_FLASH) p.hold = true;
     if (p.act == PAD_CUE || p.act == PAD_AUTOSHOW) p.hold = false;
     p.room = constrain(p.room, -1, 100);
+    p.drop = constrain(p.drop, -1, 1);
     cutUtf8(p.name, 16);
     cutUtf8(p.param, 24);
     if (p.act == PAD_COLOR && !isHexColor(p.param)) p.param = "#ffffff";
@@ -43,7 +44,7 @@ void normalizePad(Pad &p) {
     p.color.toLowerCase();
 }
 
-bool padUsed(const Pad &p) { return p.act != PAD_NONE || p.room >= 0; }
+bool padUsed(const Pad &p) { return p.act != PAD_NONE || p.room >= 0 || p.drop >= 0; }
 
 // Room light: the latched pad whose value is active (-1 = none). Before the first dimming HA
 // takes a snapshot of the lamps; "restore" brings that state back (second tap, hold release).
@@ -51,7 +52,8 @@ static int roomPad = -1;
 static bool roomSnap = false;   // HA holds a snapshot of the state before the dimming
 
 static bool samePad(const Pad &a, const Pad &b) {
-    return a.name == b.name && a.hold == b.hold && a.act == b.act && a.param == b.param && a.room == b.room;
+    return a.name == b.name && a.hold == b.hold && a.act == b.act && a.param == b.param && a.room == b.room &&
+           a.drop == b.drop;
 }
 
 void padsToJson(JsonArray arr) {
@@ -64,6 +66,7 @@ void padsToJson(JsonArray arr) {
         o["act"]   = ACT_NAMES[p.act];
         o["param"] = p.param;
         o["room"]  = p.room;
+        o["drop"]  = p.drop;
     }
 }
 
@@ -79,6 +82,7 @@ void padsFromJson(JsonArrayConst arr) {
         p.act   = actFromName(o["act"] | "none");
         p.param = o["param"] | "";
         p.room  = o["room"]  | -1;
+        p.drop  = o["drop"]  | -1;
         normalizePad(p);
         state.pads[i++] = p;
     }
@@ -110,6 +114,14 @@ static void restoreRoom() {
     if (padRoomHook) padRoomHook(PAD_ROOM_RESTORE);
 }
 
+// Drop detection from a pad (same switch as /api/setDrop)
+static void setDrop(bool on) {
+    if (state.dropEnabled == on) return;
+    state.dropEnabled = on;
+    if (!on) state.drop = false;
+    markStructureChanged();
+}
+
 static bool colorIs(const String &hex) {
     uint8_t r, g, b;
     hexToColor(hex, r, g, b);
@@ -128,6 +140,7 @@ static void startMood() {
 }
 
 static void holdRebase(PadAction act);
+static void holdRebaseDrop();
 static bool lightLit(int n);
 
 static PadResult padPressAction(int n);
@@ -135,6 +148,7 @@ PadResult padPress(int n) {
     PadResult r = padPressAction(n);
     // Tapped while another pad is held → this choice stays after the release
     if (r == PAD_OK) holdRebase(state.pads[n].act);
+    if (r == PAD_OK && state.pads[n].drop >= 0) holdRebaseDrop();
     return r;
 }
 
@@ -155,6 +169,7 @@ static PadResult padPressAction(int n) {
             roomPad = n;
         }
     }
+    if (p.drop >= 0) setDrop(p.drop == 1);
     if (p.act == PAD_NONE) return PAD_OK;
     if (padLightLocked()) return PAD_LOCKED;
 
@@ -242,6 +257,8 @@ static Preset holdSnap;
 static bool snapBlackout = false;
 static String snapPresetName;     // active preset by name (the list may change during the hold)
 static bool holdRoomChanged = false;
+static bool snapDrop = true;        // drop detection before the hold …
+static bool holdDropChanged = false; // … changed by the held pad
 
 int padHeld() { return heldPad; }
 
@@ -262,6 +279,8 @@ static void releaseHold() {
         state.activePreset = snapPresetName.length() ? findPreset(snapPresetName) : -1;
     }
     state.blackout = snapBlackout;
+    if (holdDropChanged) setDrop(snapDrop);
+    holdDropChanged = false;
     // room light: back to the active latched pad's value, or to the state before the dimming
     if (holdRoomChanged) {
         if (roomPad >= 0 && state.pads[roomPad].room >= 0) sendRoom(state.pads[roomPad].room);
@@ -280,6 +299,11 @@ static void holdRebase(PadAction act) {
     } else if (act == PAD_BLACKOUT) {
         snapBlackout = state.blackout;
     }
+}
+
+// A latched pad with a drop choice tapped during a hold: that choice stays after the release
+static void holdRebaseDrop() {
+    if (heldPad >= 0) snapDrop = state.dropEnabled;
 }
 
 PadResult padHold(int n, PadHoldMode mode) {
@@ -307,6 +331,8 @@ PadResult padHold(int n, PadHoldMode mode) {
         snapBlackout = state.blackout;
         snapPresetName = activePresetName();
         holdRoomChanged = false;
+        snapDrop = state.dropEnabled;
+        holdDropChanged = false;
     } else {
         // Another pad was held: back to the original state first (snapshot stays), then the new pad
         releaseHold();
@@ -319,6 +345,10 @@ PadResult padHold(int n, PadHoldMode mode) {
     if (p.room >= 0) {
         sendRoom(p.room);
         holdRoomChanged = true;
+    }
+    if (p.drop >= 0) {
+        setDrop(p.drop == 1);
+        holdDropChanged = true;
     }
     if (p.act == PAD_NONE) return PAD_OK;
     if (padLightLocked()) return PAD_LOCKED;

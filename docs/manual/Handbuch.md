@@ -225,6 +225,8 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
    - **Licht‑Aktion** mit Preset‑, Effekt‑ oder Farbauswahl,
    - **Verhalten**: Einrasten oder Halten (bei Strobe/Blitz und Cue/Auto‑Show fest vorgegeben),
    - **Raumlicht**: *nicht ändern*, *Aus* oder *dimmen auf …* 1–100 %.
+   - **Drop‑Erkennung**: *nicht ändern*, *an* oder *aus* – z. B. Schlager‑Taste ohne Drops,
+     EDM‑Taste mit Drops. Eine Halte‑Taste stellt sie nur um, solange sie gedrückt ist.
 3. **Übernehmen** speichert sofort im Controller; alle Geräte sehen die neue Belegung.
    **Taste leeren** macht die Taste wieder frei.
 4. **Fertig** beendet das Bearbeiten.

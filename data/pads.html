@@ -105,6 +105,15 @@
                 <div class="room-row"><input type="range" id="edRoom" min="1" max="100" value="50"><span id="edRoomVal">50 %</span></div>
             </div>
         </div>
+        <div class="form-row">
+            <label class="field">Drop-Erkennung
+                <select id="edDrop">
+                    <option value="-1">nicht ändern</option>
+                    <option value="1">an</option>
+                    <option value="0">aus</option>
+                </select>
+            </label>
+        </div>
         <div class="btn-row">
             <button class="btn-primary" id="edApply">Übernehmen</button>
             <button class="btn-danger" id="edClear">Taste leeren</button>
@@ -143,7 +152,8 @@ let busy = false;
 let openedPad = "";       // the pad as it was when the editor opened (detects edits on another device)
 const btns = [];
 
-const used = p => p.act !== "none" || p.room >= 0;
+const used = p => p.act !== "none" || p.room >= 0 || p.drop >= 0;
+const dropText = d => d < 0 ? "" : t(d ? "Drop an" : "Drop aus");
 const roomText = r => r < 0 ? "" : r === 0 ? t("Aus") : r + " %";
 
 // --- Grid (built once, then only updated: a held button must not be replaced) ---
@@ -179,7 +189,7 @@ function render() {
         if (!name && !free) name = String(i + 1);
         if (free) name = editing ? "+" : "";
         b.querySelector(".pn").textContent = name;
-        let sub = roomText(p.room);
+        let sub = [roomText(p.room), dropText(p.drop)].filter(s => s).join(" · ");
         if (p.hold) sub = "⏺" + (sub ? " " + sub : "");
         if (p.act === "preset" && presetNames.length && !presetNames.includes(p.param)) sub = "⚠ " + sub;
         b.querySelector(".ps").textContent = sub;
@@ -294,6 +304,7 @@ function openEditor(i) {
     $("edHold").value = p.hold ? "1" : "0";
     $("edRoomMode").value = p.room < 0 ? "keep" : p.room === 0 ? "off" : "dim";
     $("edRoom").value = p.room > 0 ? p.room : 50;
+    $("edDrop").value = String(p.drop);
     updateEditorFields();
     $("padEditor").hidden = false;
     render();
@@ -311,6 +322,7 @@ function editorPad() {
         param: act === "preset" ? $("edPreset").value : act === "effect" ? $("edEffect").value
              : act === "color" ? $("edParamColor").value : "",
         room: mode === "keep" ? -1 : mode === "off" ? 0 : parseInt($("edRoom").value, 10),
+        drop: parseInt($("edDrop").value, 10),
     };
 }
 
@@ -389,7 +401,7 @@ window.addEventListener("DOMContentLoaded", () => {
     $("dropBtn").onclick = toggleDrop;
     ["edAct", "edRoomMode", "edRoom"].forEach(id => $(id).addEventListener("input", updateEditorFields));
     $("edApply").onclick = () => savePad(editorPad());
-    $("edClear").onclick = () => savePad({ name: "", color: "#4fc3f7", hold: false, act: "none", param: "", room: -1 });
+    $("edClear").onclick = () => savePad({ name: "", color: "#4fc3f7", hold: false, act: "none", param: "", room: -1, drop: -1 });
     $("edClose").onclick = () => { sel = -1; $("padEditor").hidden = true; render(); };
     loadLists();
     refresh();

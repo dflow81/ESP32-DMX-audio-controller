@@ -53,7 +53,7 @@ def save(pad_list, rev):
 
 
 def empty_pad():
-    return {"name": "", "color": "#4fc3f7", "hold": False, "act": "none", "param": "", "room": -1}
+    return {"name": "", "color": "#4fc3f7", "hold": False, "act": "none", "param": "", "room": -1, "drop": -1}
 
 
 def with_pads(changes):
@@ -123,7 +123,7 @@ def t_get_empty():
     d = pads()
     assert len(d["pads"]) == 16, len(d["pads"])
     for p in d["pads"]:
-        for k in ("name", "color", "hold", "act", "param", "room"):
+        for k in ("name", "color", "hold", "act", "param", "room", "drop"):
             assert k in p, f"Feld {k} fehlt"
     assert isinstance(d["rev"], int)
 
@@ -140,7 +140,7 @@ def t_drop_toggle():
         req(f"/api/setDrop?on={int(before)}")
 
 
-PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20}
+PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20, "drop": 1}
 
 
 def t_save_roundtrip():
@@ -359,6 +359,39 @@ def t_hold_mood_during_blackout():
         assert status()["blackout"] is False
         assert press(2, "up")[0] == 200
         assert status()["blackout"] is True
+
+
+def t_pad_sets_drop():
+    """Einrast-Taste mit Drop-Wahl stellt die Drop-Erkennung um; „nicht ändern“ lässt sie."""
+    before = pads()["dropEnabled"]
+    try:
+        with Restore():
+            with_pads({0: {"name": "Schlager", "act": "effect", "param": "disco", "drop": 0},
+                       1: {"name": "EDM", "act": "effect", "param": "pump", "drop": 1},
+                       2: {"name": "Rb", "act": "effect", "param": "rainbow"}})
+            press(1)
+            assert pads()["dropEnabled"] is False
+            press(3)
+            assert pads()["dropEnabled"] is False, "nicht ändern hat umgestellt"
+            press(2)
+            assert pads()["dropEnabled"] is True
+    finally:
+        req(f"/api/setDrop?on={int(before)}")
+
+
+def t_hold_pad_drop_returns():
+    """Halte-Taste mit Drop-Wahl: gilt nur solange gedrückt."""
+    before = pads()["dropEnabled"]
+    try:
+        req("/api/setDrop?on=1")
+        with Restore():
+            with_pads({0: {"name": "Ruhig", "hold": True, "act": "none", "drop": 0}})
+            assert press(1, "down")[0] == 200
+            assert pads()["dropEnabled"] is False
+            assert press(1, "up")[0] == 200
+            assert pads()["dropEnabled"] is True
+    finally:
+        req(f"/api/setDrop?on={int(before)}")
 
 
 def t_hold_pad_press_is_400():
