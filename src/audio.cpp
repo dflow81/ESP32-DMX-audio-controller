@@ -2,26 +2,26 @@
 #include <driver/i2s.h>
 #include <driver/periph_ctrl.h>
 #include <esp_system.h>
-#include <arduinoFFT.h>
 #include "state.h"
 #include "audio.h"
+#include "fft_mag.h"
 
 // ------------------------------------------------------------
 // Audio / FFT setup
 // ------------------------------------------------------------
-#define SAMPLE_COUNT 1024
+// Window of 1024 samples, evaluated every 512 samples (11.6 ms) – overlapping windows
+// give beats twice the time resolution. FFT via esp-dsp (fft_mag.cpp).
+#define SAMPLE_COUNT FFT_N
 #define SAMPLE_RATE 44100
 
 // float instead of double: the ESP32 computes float in hardware, double only in software
 // (many times slower). Sums are still accumulated in double.
-float vReal[SAMPLE_COUNT];
-float vImag[SAMPLE_COUNT];
-ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, SAMPLE_COUNT, SAMPLE_RATE);
+static float *vReal;   // magnitude spectrum of the current window (SAMPLE_COUNT/2, allocated at task start)
 
 // ------------------------------------------------------------
 // Micro beat detection logic with noise gate
 // ------------------------------------------------------------
-#define HISTORY_SIZE 32 
+#define HISTORY_SIZE 64   // steps (~0.74 s at 11.6 ms)
 
 struct BeatDetector {
     unsigned long lastHit = 0;
@@ -29,7 +29,7 @@ struct BeatDetector {
 
     bool detect(double energy, double multiplier, int minGap, double threshold) {
         if (energy < threshold) {
-            currentAvg = (currentAvg * 0.9) + (energy * 0.1); 
+            currentAvg = (currentAvg * 0.95) + (energy * 0.05);
             return false;
         }
 
@@ -123,9 +123,9 @@ void updateKickBPM() {
 bool detectDrop(double rawEnergy, bool kick, double kickEnergy, unsigned long sinceLastKick) {
     unsigned long now = millis();
 
-    // Short- and long-term energy (one frame ≈ 23 ms)
-    energyShort = energyShort * 0.7  + rawEnergy * 0.3;
-    energyLong  = energyLong  * 0.99 + rawEnergy * 0.01;
+    // Short- and long-term energy (one step ≈ 11.6 ms)
+    energyShort = energyShort * 0.84  + rawEnergy * 0.16;
+    energyLong  = energyLong  * 0.995 + rawEnergy * 0.005;
 
     if (!kick) return false;
 
@@ -289,7 +289,7 @@ static void updateSpectrum() {
         float db = 20.0f * log10f((float)(sum / max(1, n)) + 1.0f);
         // Noise floor: drops immediately, rises slowly (~1 dB/s)
         if (db < floorDb[b]) floorDb[b] = db;
-        else floorDb[b] += 0.02f;
+        else floorDb[b] += 0.01f;
         float v = (db - floorDb[b] - 3.0f) / 40.0f;   // 40 dB display range
         state.spectrum[b] = (uint8_t)(constrain(v, 0.0f, 1.0f) * 255);
     }
@@ -327,20 +327,25 @@ void setupI2S() {
 
 void taskAudio(void *pv) {
     setupI2S();
+    fftMagInit();
     size_t bytesRead = 0;
-    int32_t raw[SAMPLE_COUNT];
+    vReal = (float *)malloc(SAMPLE_COUNT / 2 * sizeof(float));
+    int32_t *ring = (int32_t *)calloc(SAMPLE_COUNT, sizeof(int32_t));   // last 1024 raw samples
+    int32_t raw[FFT_HOP];
     unsigned long dropStartTime = 0;
 
     for (;;) {
-        i2s_read(I2S_NUM_0, raw, SAMPLE_COUNT * sizeof(int32_t), &bytesRead, portMAX_DELAY);
+        i2s_read(I2S_NUM_0, raw, sizeof(raw), &bytesRead, portMAX_DELAY);
         uint32_t t0 = micros(); // Measure compute time from here (waiting for the microphone doesn't count)
+        memmove(ring, ring + FFT_HOP, (SAMPLE_COUNT - FFT_HOP) * sizeof(int32_t));
+        memcpy(ring + SAMPLE_COUNT - FFT_HOP, raw, sizeof(raw));
 
         // Take over samples and determine the mean (DC offset of the microphone)
+        float *samples = fftInput();
         double dc = 0;
         for (int i = 0; i < SAMPLE_COUNT; i++) {
-            vReal[i] = (float)(raw[i] >> 14); 
-            vImag[i] = 0;
-            dc += vReal[i];
+            samples[i] = (float)(ring[i] >> 14);
+            dc += samples[i];
         }
         dc /= SAMPLE_COUNT;
 
@@ -348,8 +353,8 @@ void taskAudio(void *pv) {
         // FFT bins 1-2 – exactly the kick band
         double currentLevel = 0;
         for (int i = 0; i < SAMPLE_COUNT; i++) {
-            vReal[i] -= dc;
-            currentLevel += fabs(vReal[i]);
+            samples[i] -= dc;
+            currentLevel += fabs(samples[i]);
         }
         currentLevel /= SAMPLE_COUNT; // Level over all samples (for the UI display)
         state.level = currentLevel;
@@ -358,9 +363,7 @@ void taskAudio(void *pv) {
         // light organ, drop detection) work on the raw energies; the former
         // auto-gain amplification was divided out again anyway.
 
-        FFT.windowing(FFT_WIN_TYP_HAMMING, FFT_FORWARD);
-        FFT.compute(FFT_FORWARD);
-        FFT.complexToMagnitude();
+        fftMagnitude(vReal);
 
         // Compute raw frequency values (1 bin ≈ 43 Hz)
         double kRaw = bandEnergy(1, 2);      // ~43-86 Hz   kick
