@@ -358,6 +358,72 @@ def t_hold_does_not_stop_autoshow():
         assert jget("/api/getConfig")["autoShow"] is True
 
 
+# ---------------- Final-Review-Korrekturen ----------------
+
+def t_late_keep_after_up_is_ignored():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")
+        press(1, "down")
+        press(1, "up")
+        assert press(1, "keep")[0] == 200
+        assert pads()["held"] == 0, pads()["held"]
+        assert status()["effect"] == "static"
+
+
+def t_cue_list_waits_while_held():
+    cues = json.loads(req("/api/cues")[1])["cues"]
+    try:
+        with Restore():
+            st, txt = req("/api/saveCues", [{"preset": "1", "dur": 1, "beats": False},
+                                            {"preset": "2", "dur": 1, "beats": False}])
+            assert st == 200, (st, txt)
+            with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+            assert req("/api/cue?action=start")[0] == 200
+            time.sleep(0.5)
+            press(1, "down")
+            t0 = time.time()
+            while time.time() - t0 < 3:
+                time.sleep(0.25)
+                press(1, "keep")
+                assert status()["effect"] == "rainbow", status()["effect"]
+            press(1, "up")
+    finally:
+        req("/api/cue?action=stop")
+        req("/api/saveCues", cues)
+
+
+def t_press_during_hold_sticks():
+    with Restore():
+        with_pads({0: {"name": "Blitz", "act": "flash"},
+                   1: {"name": "P3", "act": "preset", "param": "3"}})
+        req("/api/setEffect?name=static")
+        press(1, "down")
+        assert press(2)[0] == 200
+        press(1, "up")
+        assert status()["preset"] == 2, status()["preset"]
+
+
+def t_pad_wakes_from_standby():
+    """Braucht Stille im Raum; Standby nach 1 min."""
+    old = jget("/api/getConfig")["standbyMin"]
+    try:
+        with Restore():
+            with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow"}})
+            req("/api/settings?standbyMin=1")
+            t0 = time.time()
+            while not status()["standby"]:
+                if time.time() - t0 > 90:
+                    raise Skip("kein Standby (Musik im Raum?)")
+                time.sleep(2)
+            assert press(1)[0] == 200
+            time.sleep(2)
+            s = status()
+            assert s["standby"] is False and s["effect"] == "rainbow", (s["standby"], s["effect"])
+    finally:
+        req(f"/api/settings?standbyMin={old}")
+
+
 # ---------------- Task 4 ----------------
 
 def _mqtt_str(x):

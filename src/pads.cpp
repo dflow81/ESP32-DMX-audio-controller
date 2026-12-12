@@ -102,7 +102,17 @@ static void stopShow() {
     }
 }
 
+static void holdRebase(PadAction act);
+
+static PadResult padPressAction(int n);
 PadResult padPress(int n) {
+    PadResult r = padPressAction(n);
+    // Tapped while another pad is held → this choice stays after the release
+    if (r == PAD_OK) holdRebase(state.pads[n].act);
+    return r;
+}
+
+static PadResult padPressAction(int n) {
     if (n < 0 || n >= PAD_COUNT) return PAD_BAD;
     const Pad &p = state.pads[n];
     if (p.hold || !padUsed(p)) return PAD_BAD;
@@ -205,17 +215,28 @@ static void releaseHold() {
     holdUntil = 0;
 }
 
-PadResult padHold(int n, bool down) {
+static void holdRebase(PadAction act) {
+    if (heldPad < 0) return;
+    if (act == PAD_PRESET || act == PAD_EFFECT || act == PAD_COLOR) {
+        holdSnap = capturePreset("");
+        snapActivePreset = state.activePreset;
+    } else if (act == PAD_BLACKOUT) {
+        snapBlackout = state.blackout;
+    }
+}
+
+PadResult padHold(int n, PadHoldMode mode) {
     if (n < 0 || n >= PAD_COUNT) return PAD_BAD;
     const Pad &p = state.pads[n];
     if (!p.hold || !padUsed(p)) return PAD_BAD;
     state.userTouched = true;
     state.lastUserMs = millis();
 
-    if (!down) {
+    if (mode == PAD_UP) {
         if (heldPad == n) releaseHold();
         return PAD_OK;
     }
+    if (mode == PAD_KEEP && heldPad != n) return PAD_OK;   // late keepalive: don't grab again
     if (heldPad == n) {
         // Keepalive: only extend
         holdUntil = timerUntil(PAD_HOLD_KEEPALIVE_MS);

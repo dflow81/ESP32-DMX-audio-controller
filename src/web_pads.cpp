@@ -40,7 +40,7 @@ void registerPadRoutes() {
         PadAction act;
         {
             StateLock lock;
-            r = hold ? padHold(n, a != "up") : padPress(n);
+            r = hold ? padHold(n, a == "down" ? PAD_DOWN : a == "keep" ? PAD_KEEP : PAD_UP) : padPress(n);
             param = state.pads[n].param;
             act = state.pads[n].act;
         }

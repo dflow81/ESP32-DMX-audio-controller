@@ -38,9 +38,11 @@ bool padLightLocked();
 // Called while the StateLock is held → must only note the value.
 extern void (*padRoomHook)(int brightness);
 
-// Hold pad n: down=true on press and as keepalive (every 250 ms), false on release.
+// Hold pad n: PAD_DOWN on press, PAD_KEEP every 250 ms while pressed, PAD_UP on release.
 // The state before the first held pad is restored on release or after 600 ms without keepalive.
-PadResult padHold(int n, bool down);
+// A KEEP for a pad that is not held (arrived after UP or after the timeout) does nothing.
+enum PadHoldMode { PAD_DOWN, PAD_KEEP, PAD_UP };
+PadResult padHold(int n, PadHoldMode mode);
 // Effect task, holding the StateLock: releases a held pad whose keepalive ran out
 void handlePadHold();
 int padHeld();   // held pad 0…15, -1 = none

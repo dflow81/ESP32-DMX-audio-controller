@@ -192,7 +192,11 @@ static void handleStandby() {
     bool enabled = state.standbyMin > 0 && !netInputActive();
     if (!state.standbyActive) {
         if (!enabled) return;
-        if (now - state.lastAudioKickMs < (unsigned long)state.standbyMin * 60000UL) return;
+        // Quiet since the last kick *and* the last interaction (a pad pressed in silence must not
+        // be replaced by the standby scene in the next frame)
+        unsigned long lastActive = (long)(state.lastUserMs - state.lastAudioKickMs) > 0
+                                   ? state.lastUserMs : state.lastAudioKickMs;
+        if (now - lastActive < (unsigned long)state.standbyMin * 60000UL) return;
 
         before = capturePreset("");
         int p = findPreset(state.standbyPreset);
@@ -355,7 +359,8 @@ void effectTask(void *param) {
             uint32_t drops = state.dropCount;
             bool newDrop = (drops != lastDropCount);
             lastDropCount = drops;
-            if (newDrop && state.dropAction == DROP_PRESET) {
+            bool padHolding = padHeld() >= 0;   // a held pad's mood is not overwritten
+            if (newDrop && state.dropAction == DROP_PRESET && !padHolding) {
                 applyPreset(findPreset(state.dropPreset), false);
             }
             bool dropReaction = state.dropCount > 0 && state.dropAction != DROP_PRESET &&
@@ -363,9 +368,9 @@ void effectTask(void *param) {
 
             // --- STANDBY, CUE LIST, AUTO SHOW, FOG ---
             handleStandby();
-            handleCues();
+            if (!padHolding) handleCues();
             updateMusicEnergy();
-            handleAutoShow(newDrop);
+            if (!padHolding) handleAutoShow(newDrop);
             handleFog(newDrop);
 
             // --- PC CONTROL (Art-Net / sACN) ---
