@@ -7,8 +7,9 @@ static float re[FFT_N], im[FFT_N], input[FFT_N];
 
 float *fftInput() { return input; }
 
-void fftMagInit() {
+bool fftMagInit() {
     for (int i = 0; i < FFT_N; i++) window[i] = 0.54f - 0.46f * cosf(2 * (float)M_PI * i / (FFT_N - 1));
+    return true;
 }
 
 void fftMagnitude(float *mag) {

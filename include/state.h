@@ -386,6 +386,22 @@ inline void recordLoad(volatile uint32_t &avg, volatile uint32_t &mx, uint32_t u
 // from simultaneous access by the web server and the effect task
 extern SemaphoreHandle_t stateMutex;
 
+// Beat time and beat counter belong together (effects compute the step position from both):
+// write and read them as a pair, across both cores
+extern portMUX_TYPE beatMux;
+inline void publishBeat(uint32_t ms) {
+    portENTER_CRITICAL(&beatMux);
+    state.lastBeatMs = ms;
+    state.beatCount++;
+    portEXIT_CRITICAL(&beatMux);
+}
+inline void readBeat(uint32_t &count, uint32_t &ms) {
+    portENTER_CRITICAL(&beatMux);
+    count = state.beatCount;
+    ms = state.lastBeatMs;
+    portEXIT_CRITICAL(&beatMux);
+}
+
 struct StateLock {
     StateLock()  { xSemaphoreTake(stateMutex, portMAX_DELAY); }
     ~StateLock() { xSemaphoreGive(stateMutex); }

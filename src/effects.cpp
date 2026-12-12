@@ -68,10 +68,12 @@ static std::vector<uint8_t> sparkleBuf;
 static double stepPos() {
     if (state.beatSync && state.bpm >= 30) {
         double interval = 60000.0 / state.bpm;
-        double frac = (millis() - state.lastBeatMs) / interval; // fraction until the next beat
+        uint32_t count, lastMs;
+        readBeat(count, lastMs);
+        double frac = (int32_t)(millis() - lastMs) / interval; // fraction until the next beat
         if (frac < 0) frac = 0;
         if (frac > 0.999) frac = 0.999; // not beyond the next (not yet detected) beat
-        return (state.beatCount + frac) * state.stepsPerBeat;
+        return (count + frac) * state.stepsPerBeat;
     }
     // 64-bit microsecond timer instead of millis(): no overflow after 49.7 days
     return (esp_timer_get_time() / 1000.0) / max(1, state.timerSpeed);

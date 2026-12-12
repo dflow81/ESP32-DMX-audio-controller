@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "fft_mag.h"
 #include "beat.h"
+#include <new>
 
 // ------------------------------------------------------------
 // Audio / FFT setup
@@ -209,13 +210,21 @@ void setupI2S() {
 
 void taskAudio(void *pv) {
     setupI2S();
-    fftMagInit();
     size_t bytesRead = 0;
+    bool fftOk = fftMagInit();
     vReal = (float *)malloc(SAMPLE_COUNT / 2 * sizeof(float));
     int32_t *ring = (int32_t *)calloc(SAMPLE_COUNT, sizeof(int32_t));   // last 1024 raw samples
     int32_t raw[FFT_HOP];
     unsigned long dropStartTime = 0;
-    BeatTracker *tracker = new BeatTracker();   // on the heap at task start (free in update mode)
+    uint32_t stepClockBase = millis();   // step clock = base + stepClock ms
+    double stepClock = 0;
+    BeatTracker *tracker = new (std::nothrow) BeatTracker();   // on the heap at task start (free in update mode)
+    if (!fftOk || !vReal || !ring || !tracker || !tracker->ok()) {
+        // Light keeps running without music reaction (manual effects, Art-Net, web)
+        // (the task stays, idle: the system page reads its stack via loadStats.audioTask)
+        Serial.println("Audio: zu wenig Speicher – Musik-Erkennung aus");
+        for (;;) vTaskDelay(portMAX_DELAY);
+    }
 
     for (;;) {
         i2s_read(I2S_NUM_0, raw, sizeof(raw), &bytesRead, portMAX_DELAY);
@@ -278,21 +287,29 @@ void taskAudio(void *pv) {
         // Kicks, beat clock, tempo and drops (beat.cpp)
         BeatInput in;
         in.mag = vReal;
-        in.nowMs = millis();
+        // Time from the step counter (exactly 512 samples per step), slowly pulled to millis():
+        // after a WiFi spike the backlogged steps keep their real spacing
+        {
+            uint32_t ms = millis();
+            stepClock += FFT_HOP * 1000.0 / SAMPLE_RATE;
+            double off = (int32_t)(ms - stepClockBase) - stepClock;
+            if (fabs(off) > 200) { stepClockBase = ms; stepClock = 0; }   // start / long stall
+            else stepClock += 0.01 * off;
+        }
+        in.nowMs = stepClockBase + (uint32_t)lround(stepClock);
         in.kickRaw = kRaw; in.snareRaw = sRaw; in.hihatRaw = hRaw;
         in.kickGate = gK; in.snareGate = gS; in.hihatGate = gH;
         BeatOutput out = tracker->process(in);
 
         if (out.kick) {
             state.audioKickCount++;          // real kicks from the music (for standby)
-            state.lastAudioKickMs = in.nowMs;
+            state.lastAudioKickMs = millis();
         }
         // Tap tempo and sync slave take precedence (beats from the tap clock / the master)
         if (!state.bpmLocked && !state.syncReceiving) {
             if (out.beat) {
-                state.lastBeatMs = out.beatMs;   // true beat − BEAT_LEAD_MS: light comes on time
                 state.beatStrength = out.strength;
-                state.beatCount++;   // effect task evaluates the change
+                publishBeat(out.beatMs);   // true beat − BEAT_LEAD_MS: light comes on time
             }
             state.bpm = out.bpm;
         } else {
@@ -307,13 +324,11 @@ void taskAudio(void *pv) {
             if (sync) {
                 // Tap = beat: count immediately and align the clock from here
                 state.clockSyncMs = 0;
-                state.lastBeatMs = sync;
-                state.beatCount++;
+                publishBeat(sync);
                 nextClockBeat = sync + interval;
             }
             if ((long)(now - nextClockBeat) >= 0) {
-                state.lastBeatMs = now;
-                state.beatCount++;
+                publishBeat(now);
                 nextClockBeat += interval;
                 if ((long)(now - nextClockBeat) >= 0) nextClockBeat = now + interval; // was away too long
             }

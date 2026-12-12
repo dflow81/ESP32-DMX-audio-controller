@@ -13,12 +13,15 @@ static float *table;   // sin/cos table
 
 float *fftInput() { return buf; }
 
-void fftMagInit() {
-    window = (float *)malloc(FFT_N * sizeof(float));
-    buf    = (float *)aligned_alloc(16, FFT_N * 2 * sizeof(float));
-    table  = (float *)aligned_alloc(16, FFT_N * sizeof(float));
+bool fftMagInit() {
+    if (window && buf && table) return true;
+    if (!window) window = (float *)malloc(FFT_N * sizeof(float));
+    if (!buf)    buf    = (float *)aligned_alloc(16, FFT_N * 2 * sizeof(float));
+    if (!table)  table  = (float *)aligned_alloc(16, FFT_N * sizeof(float));
+    if (!window || !buf || !table) return false;
     dsps_fft2r_init_fc32(table, FFT_N);
     for (int i = 0; i < FFT_N; i++) window[i] = 0.54f - 0.46f * cosf(2 * (float)M_PI * i / (FFT_N - 1));
+    return true;
 }
 
 void fftMagnitude(float *mag) {

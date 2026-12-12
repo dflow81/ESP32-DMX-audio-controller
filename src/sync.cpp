@@ -143,8 +143,7 @@ void applySyncFromMaster() {
     // Beat and tempo
     if (p.beatCount != lastMasterBeat) {
         lastMasterBeat = p.beatCount;
-        state.lastBeatMs = now - p.beatAgeMs;
-        state.beatCount++;
+        publishBeat(now - p.beatAgeMs);
     }
     // Values from the radio are not trusted: any ESP32 in range can send packets
     if (p.bpm > 0 && p.bpm <= 300 && !isnan(p.bpm)) state.bpm = p.bpm;

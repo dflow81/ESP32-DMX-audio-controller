@@ -26,6 +26,7 @@ struct BeatOutput {
 class BeatTracker {
 public:
     BeatTracker();
+    bool ok() const { return d != nullptr; }   // false: not enough memory
     void reset();
     BeatOutput process(const BeatInput &in);
 private:

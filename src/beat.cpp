@@ -1,6 +1,7 @@
 #include "beat.h"
 #include <math.h>
 #include <string.h>
+#include <new>
 #ifdef ARDUINO
 #include "dsps_dotprod.h"   // esp-dsp: dot product in assembler (~1 cycle per product)
 #endif
@@ -615,11 +616,12 @@ struct BeatTracker::Impl {
     }
 };
 
-BeatTracker::BeatTracker() : d(new Impl) { d->reset(); }
-void BeatTracker::reset() { d->reset(); }
+BeatTracker::BeatTracker() : d(new (std::nothrow) Impl) { if (d) d->reset(); }
+void BeatTracker::reset() { if (d) d->reset(); }
 
 BeatOutput BeatTracker::process(const BeatInput &in) {
     BeatOutput out;
+    if (!d) return out;
     Impl &s = *d;
     // Internal time counts from the first step after a reset: millis() may wrap (49.7 days),
     // the tracker's times (doubles) must not

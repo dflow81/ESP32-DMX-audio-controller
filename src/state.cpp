@@ -19,6 +19,7 @@
 
 ControllerState state;
 LoadStats loadStats;
+portMUX_TYPE beatMux = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t stateMutex = nullptr;
 
 const char* const EXTRA_NAMES[EXTRA_COUNT]       = {"gobo", "colorWheel", "prism", "focus"};
