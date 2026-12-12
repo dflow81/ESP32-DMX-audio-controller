@@ -1,0 +1,308 @@
+#include "beat_synth.h"
+#include <math.h>
+#include <string.h>
+#include <string>
+
+// ---------------- small helpers ----------------
+static unsigned rngState = 12345;
+static float rnd() {   // −1 … 1, deterministic
+    rngState = rngState * 1664525u + 1013904223u;
+    return (float)((rngState >> 8) & 0xFFFF) / 32768.0f - 1.0f;
+}
+
+struct Synth {
+    std::vector<float> s;
+    Truth t;
+    double posMs = 0;   // end of the rendered part
+
+    void ensure(double ms) {
+        size_t n = (size_t)(ms * SYNTH_RATE / 1000.0) + 1;
+        if (s.size() < n) s.resize(n, 0.0f);
+    }
+    size_t idx(double ms) const { return (size_t)(ms * SYNTH_RATE / 1000.0); }
+
+    // Kick: sine 120 → 45 Hz with a short click, ~250 ms
+    void kick(double ms, float amp, bool truth = true) {
+        ensure(ms + 300);
+        size_t i0 = idx(ms);
+        double ph = 0;
+        for (int i = 0; i < SYNTH_RATE * 0.3; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            double f = 45 + 75 * exp(-tt / 0.03);
+            ph += 2 * M_PI * f / SYNTH_RATE;
+            float v = (float)(sin(ph) * exp(-tt / 0.12));
+            if (tt < 0.004) v += 0.3f * rnd() * (float)(1 - tt / 0.004);   // click
+            s[i0 + i] += amp * v;
+        }
+        if (truth) t.kicksMs.push_back(ms);
+    }
+    // Snare / clap: band noise + 180 Hz body
+    void snare(double ms, float amp) {
+        ensure(ms + 200);
+        size_t i0 = idx(ms);
+        float lp = 0, prev = 0;
+        for (int i = 0; i < SYNTH_RATE * 0.18; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            float n = rnd();
+            lp += 0.3f * (n - lp);
+            float band = lp - prev * 0.6f; prev = lp;
+            float v = (float)((0.7 * band + 0.4 * sin(2 * M_PI * 180 * tt)) * exp(-tt / 0.05));
+            s[i0 + i] += amp * v;
+        }
+    }
+    // Hi-hat: high-pass noise, 40 ms
+    void hat(double ms, float amp) {
+        ensure(ms + 60);
+        size_t i0 = idx(ms);
+        float prev = 0;
+        for (int i = 0; i < SYNTH_RATE * 0.05; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            float n = rnd();
+            float v = (n - prev) * 0.5f; prev = n;
+            s[i0 + i] += amp * v * (float)exp(-tt / 0.012);
+        }
+    }
+    // Bass note: low-passed saw, attack 10 ms (in the kick band clearly below the kick, as
+    // in a real mix where the bass ducks under the kick)
+    void bass(double ms, double lenMs, float freq, float amp) {
+        ensure(ms + lenMs + 10);
+        size_t i0 = idx(ms);
+        int n = (int)(lenMs * SYNTH_RATE / 1000);
+        float lp = 0, ph = 0;
+        for (int i = 0; i < n; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            ph += freq / SYNTH_RATE; if (ph >= 1) ph -= 1;
+            float saw = 2 * ph - 1;
+            lp += 0.03f * (saw - lp);
+            float env = (float)fmin(1.0, tt / 0.01) * (float)fmin(1.0, (n - i) / (0.01 * SYNTH_RATE));
+            s[i0 + i] += amp * lp * 1.5f * env;
+        }
+    }
+    // Continuous sine (sub-bass / pad partial) with soft edges
+    void tone(double ms, double lenMs, float freq, float amp, double attackMs = 30) {
+        ensure(ms + lenMs + 10);
+        size_t i0 = idx(ms);
+        int n = (int)(lenMs * SYNTH_RATE / 1000);
+        for (int i = 0; i < n; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            float env = (float)fmin(1.0, tt * 1000 / attackMs) * (float)fmin(1.0, (n - i) / (0.03 * SYNTH_RATE));
+            s[i0 + i] += amp * env * (float)sin(2 * M_PI * freq * tt);
+        }
+    }
+    void pad(double ms, double lenMs, float amp) {
+        tone(ms, lenMs, 220, amp, 800); tone(ms, lenMs, 261.6f, amp * 0.8f, 800);
+        tone(ms, lenMs, 329.6f, amp * 0.7f, 800); tone(ms, lenMs, 440, amp * 0.4f, 800);
+    }
+    void tom(double ms, float amp) {
+        ensure(ms + 250);
+        size_t i0 = idx(ms);
+        for (int i = 0; i < SYNTH_RATE * 0.2; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            double f = 110 + 60 * exp(-tt / 0.05);
+            s[i0 + i] += amp * (float)(sin(2 * M_PI * f * tt) * exp(-tt / 0.08));
+        }
+    }
+    void crash(double ms, float amp) {
+        ensure(ms + 1600);
+        size_t i0 = idx(ms);
+        float prev = 0;
+        for (int i = 0; i < SYNTH_RATE * 1.5; i++) {
+            double tt = (double)i / SYNTH_RATE;
+            float n = rnd();
+            s[i0 + i] += amp * (n - prev * 0.3f) * (float)exp(-tt / 0.5); prev = n;
+        }
+    }
+    // Room noise over the whole length (always present, like a real microphone)
+    void roomNoise(float amp) {
+        for (auto &v : s) v += amp * rnd();
+    }
+    void beats(double fromMs, double toMs, double bpm) {
+        double p = 60000.0 / bpm;
+        for (double b = fromMs; b < toMs - 1; b += p) t.beatsMs.push_back(b);
+    }
+};
+
+// ---------------- patterns ----------------
+// One bar (4 beats) from ms; returns the end time
+static double edmBar(Synth &y, double ms, double bpm, float level = 1.0f, bool kicks = true,
+                     bool offBass = true, bool claps = true) {
+    double p = 60000.0 / bpm;
+    for (int b = 0; b < 4; b++) {
+        double t0 = ms + b * p;
+        if (kicks) y.kick(t0, 26000 * level);
+        y.hat(t0 + p / 2, 5000 * level);
+        y.hat(t0, 2500 * level);
+        if (offBass) y.bass(t0 + p / 2, p * 0.4, b % 2 ? 55.0f : 49.0f, 9000 * level);
+        if (claps && (b == 1 || b == 3)) y.snare(t0, 9000 * level);
+    }
+    return ms + 4 * p;
+}
+
+static double edmBars(Synth &y, double ms, double bpm, int bars, float level = 1.0f) {
+    double start = ms;
+    for (int i = 0; i < bars; i++) ms = edmBar(y, ms, bpm, level);
+    y.beats(start, ms, bpm);
+    return ms;
+}
+
+// Breakdown: pad (+ optional soft off-beat hats), beats run on (truth), no kicks
+static double breakdown(Synth &y, double ms, double bpm, int bars, bool hats) {
+    double p = 60000.0 / bpm, len = bars * 4 * p;
+    y.pad(ms, len, 3500);
+    if (hats) for (int b = 0; b < bars * 4; b++) y.hat(ms + b * p + p / 2, 1500);
+    y.beats(ms, ms + len, bpm);
+    y.t.breakMs.push_back(ms);
+    y.t.breakMs.push_back(ms + len);
+    return ms + len;
+}
+
+static Signal finish(Synth &y, double bpmEnd) {
+    y.roomNoise(60);
+    Signal sig;
+    sig.samples = y.s;
+    sig.truth = y.t;
+    sig.truth.bpmEnd = bpmEnd;
+    return sig;
+}
+
+// Schlager / discofox bar: kick on 1+3 (or 4/4), snare 2+4, off-beat bass, eighth hats
+static double schlagerBar(Synth &y, double ms, double bpm, float level, bool fourKick) {
+    double p = 60000.0 / bpm;
+    for (int b = 0; b < 4; b++) {
+        double t0 = ms + b * p;
+        if (fourKick || b % 2 == 0) y.kick(t0, 20000 * level);
+        if (b % 2 == 1) y.snare(t0, 12000 * level);
+        y.bass(t0 + p / 2, p * 0.35, b < 2 ? 73.4f : 65.4f, 8000 * level);
+        y.hat(t0, 2500 * level); y.hat(t0 + p / 2, 3000 * level);
+    }
+    return ms + 4 * p;
+}
+
+Signal synthSilence(double seconds) {
+    rngState = 999;
+    Synth y;
+    y.ensure(seconds * 1000);
+    return finish(y, 0);
+}
+
+Signal synth(const char *name) {
+    rngState = 12345;
+    Synth y;
+    std::string n = name;
+    double ms = 0;
+    if (n == "edm_128") {
+        ms = edmBars(y, 0, 128, 32);
+        return finish(y, 128);
+    }
+    if (n == "edm_124") {
+        ms = edmBars(y, 0, 124, 32);
+        return finish(y, 124);
+    }
+    if (n == "edm_sub_bass") {
+        double p = 60000.0 / 128;
+        ms = edmBars(y, 0, 128, 32);
+        static const float notes[4] = {41.2f, 49.0f, 55.0f, 46.2f};
+        for (int i = 0; i * 2 * p < ms; i++) y.tone(i * 2 * p, 2 * p, notes[i % 4], 9000, 15);
+        return finish(y, 128);
+    }
+    if (n == "edm_breakdown_drop" || n == "edm_140") {
+        double bpm = n == "edm_140" ? 140 : 128;
+        ms = edmBars(y, 0, bpm, 16);
+        ms = breakdown(y, ms, bpm, 8, true);
+        y.t.dropsMs.push_back(ms);
+        ms = edmBars(y, ms, bpm, 16);
+        return finish(y, bpm);
+    }
+    if (n == "edm_long_breakdown") {
+        ms = edmBars(y, 0, 128, 16);
+        ms = breakdown(y, ms, 128, 14, false);   // ~26 s pad only
+        y.t.dropsMs.push_back(ms);
+        ms = edmBars(y, ms, 128, 16);
+        return finish(y, 128);
+    }
+    if (n == "techno_double_break") {
+        ms = edmBars(y, 0, 130, 16);
+        ms = breakdown(y, ms, 130, 4, true);
+        y.t.dropsMs.push_back(ms);          // first re-entry after the groove = the drop
+        ms = edmBars(y, ms, 130, 1);
+        ms = breakdown(y, ms, 130, 4, true);  // second break without a new groove → no drop
+        ms = edmBars(y, ms, 130, 16);
+        return finish(y, 130);
+    }
+    if (n == "schlager_kick_13") {
+        double start = 0;
+        for (int i = 0; i < 32; i++) ms = schlagerBar(y, ms, 130, 1.0f, false);
+        y.beats(start, ms, 130);
+        return finish(y, 130);
+    }
+    if (n == "schlager_refrain") {
+        double p = 60000.0 / 130;
+        for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 130, 0.4f, false);
+        // "Stop" bar: only a held chord, no drums (the classic break before the refrain)
+        y.pad(ms, 4 * p, 3000);
+        ms += 4 * p;
+        y.crash(ms, 6000);
+        for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 130, 1.2f, true);
+        y.beats(0, ms, 130);
+        return finish(y, 130);
+    }
+    if (n == "pop_90_gaps") {
+        double p = 60000.0 / 90;
+        static const std::vector<std::vector<double>> kicks = {{0, 2.5}, {0, 1.5, 2}, {0, 2}, {0.5, 2.5, 3.5}};
+        for (int bar = 0; bar < 24; bar++) {
+            for (double k : kicks[bar % 4]) y.kick(ms + k * p, 22000);
+            y.snare(ms + p, 14000); y.snare(ms + 3 * p, 14000);
+            for (int e = 0; e < 8; e++) y.hat(ms + e * p / 2, e % 2 ? 2000 : 3500);
+            ms += 4 * p;
+        }
+        y.beats(0, ms, 90);
+        return finish(y, 90);
+    }
+    if (n == "rock_fill") {
+        double p = 60000.0 / 120;
+        for (int bar = 0; bar < 32; bar++) {
+            bool fill = bar % 8 == 7;
+            if (bar % 8 == 0 && bar) y.crash(ms, 7000);
+            y.kick(ms, 22000);
+            if (!fill) { y.kick(ms + 2 * p, 22000); y.kick(ms + 2.5 * p, 18000); }
+            y.snare(ms + p, 15000);
+            if (!fill) y.snare(ms + 3 * p, 15000);
+            else for (int s16 = 8; s16 < 16; s16++) y.tom(ms + s16 * p / 4, 12000);
+            for (int e = 0; e < 8; e++) y.hat(ms + e * p / 2, 3000);
+            y.bass(ms, p * 1.8, 82.4f, 7000); y.bass(ms + 2 * p, p * 1.8, 73.4f, 7000);
+            ms += 4 * p;
+        }
+        y.beats(0, ms, 120);
+        return finish(y, 120);
+    }
+    if (n == "tempo_change") {
+        ms = edmBars(y, 0, 120, 15);
+        ms = edmBars(y, ms, 128, 16);
+        return finish(y, 128);
+    }
+    if (n == "start_from_silence") {
+        y.ensure(5000);
+        ms = edmBars(y, 5000, 128, 16);
+        return finish(y, 128);
+    }
+    if (n == "music_stops") {
+        ms = edmBars(y, 0, 128, 16);
+        y.t.silenceFromMs = ms;
+        y.ensure(ms + 10000);
+        return finish(y, 0);
+    }
+    if (n == "noise_only") {
+        y.ensure(20000);
+        for (auto &v : y.s) v += 3000 * rnd();
+        return finish(y, 0);
+    }
+    return Signal();
+}
+
+const std::vector<const char *> &synthNames() {
+    static const std::vector<const char *> names = {
+        "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
+        "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
+        "tempo_change", "start_from_silence", "music_stops", "noise_only"};
+    return names;
+}
