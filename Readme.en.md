@@ -13,19 +13,22 @@ tablet or PC, in German or English.
 
 Great for parties, party rooms, small stages and installations.
 
+📘 **[Manual](docs/manual/Manual.en.md)** – how to use it, page by page, with screenshots
+([deutsches Handbuch](docs/manual/Handbuch.md)).
+
 ---
 
 ## 📸 Screenshots
 
-| Live | Lamps & DMX |
+| Live | Pads (phone) |
 |---|---|
-| ![Live](screenshots/live.png) | ![Lamps & DMX](screenshots/lampen.png) |
-| **Moving head** | **Chase editor** |
-| ![Moving head](screenshots/movinghead.png) | ![Chase editor](screenshots/lauflicht.png) |
-| **DMX monitor** | **System** |
-| ![DMX monitor](screenshots/monitor.png) | ![System](screenshots/system.png) |
+| ![Live](docs/manual/img/en/live.png) | ![Pads](docs/manual/img/en/pads.png) |
+| **Lamps & DMX** | **Live on a phone** |
+| ![Lamps & DMX](docs/manual/img/en/lamps.png) | ![Live on a phone](docs/manual/img/en/live-phone.png) |
+| **Chase editor** | **DMX monitor** |
+| ![Chase editor](docs/manual/img/en/chase.png) | ![DMX monitor](docs/manual/img/en/monitor.png) |
 
-The screenshots show the German interface; switch to English with **DE | EN** in the menu bar.
+More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 
 ---
 
@@ -51,8 +54,15 @@ The screenshots show the German interface; switch to English with **DE | EN** in
 - **Cue list** (up to 32 steps) for fixed sequences
 - **Drop reaction**: strobe, white flash, color burst or preset – optionally with a fog burst
 - **Custom chases** (4 slots, up to 8 lamps × 16 steps) in a graphical editor
-- **Strobe**, **blackout** and **fog** as live buttons
+- **Strobe**, **blackout** and **fog** as live buttons (fixed bar with master, also on phones)
 - **Brightness follows volume**, **standby** without music, **schedule** (time from the internet)
+
+### 🎹 Pads page
+- **16 freely assignable pads** (4 × 4) for the phone – name, color, light action and room light value per pad
+- Actions: preset, effect, color, strobe, blackout, white flash, cue list, auto show
+- **Latch** or **hold** (hold pads return to the previous state on release)
+- Dim the **room light via Home Assistant** (MQTT); pads also appear as buttons in Home Assistant
+- Assignment stored in the controller – every device sees the same pads, the active one lights up everywhere
 
 ### 🔦 Moving heads
 - Joystick control, movement range via point A/B
@@ -73,7 +83,8 @@ The screenshots show the German interface; switch to English with **DE | EN** in
 - Wi‑Fi with automatic hotspot and background reconnect
 - **Updates directly from GitHub** at the push of a button, also by file upload or from PlatformIO
 - **Art‑Net / sACN (E1.31)**: control from PC lighting software such as QLC+
-- **MQTT / Home Assistant** with auto discovery (light, preset selector, BPM sensor)
+- **MQTT / Home Assistant** with auto discovery (light, preset selector, BPM sensor,
+  buttons for the pads, room light signal)
 - **Several controllers in sync** via ESP‑NOW (master/slave)
 - **Backup & restore** of all settings as a file
 
@@ -121,7 +132,9 @@ The display is powered with 3.3 V.
 4. Set up your Wi‑Fi on the **System** page. After that the controller is reachable at
    **`http://dmx-controller.local`** or the IP shown on the display.
 5. Add your lamps under **Lamps** (start address, type, optional group) and check them with **Test**.
-6. On the home page, **calibrate the microphone** under **Audio & drop**.
+6. On the **Live** page, **calibrate the microphone** under **Audio & drop**.
+
+Everything else about operation is in the [manual](docs/manual/Manual.en.md).
 
 **Without PlatformIO:** [Releases](../../releases) contain `dmx-controller-<version>-komplett.bin`.
 Flash it at address `0x0` with the [ESP Web Flasher](https://espressif.github.io/esptool-js/) (Chrome/Edge)
@@ -164,25 +177,31 @@ Then continue with step 3.
 
 | Page | Contents |
 |---|---|
-| **Home** | Live status, effects, master, strobe/blackout/fog, presets; foldable: color, tempo, audio & drop, palette, groups, automation, cue list, virtual stage |
-| **WLAN** | Network, password protection, synchronization, MQTT / Home Assistant |
-| **DMX** | Fixtures and fixture types, templates, fog machine, schedule, display, buttons, Art‑Net/sACN |
-| **Moving Head** | Joystick, point A/B, BPM automation, movement patterns, positions, gobo & co. |
-| **Lauflicht** (chases) | Editor for custom chases |
+| **Live** | Live status, effects, presets, master bar with strobe/blackout/fog; foldable: color, tempo, audio & drop, palette, groups, automation, cue list, virtual stage |
+| **Pads** | 16 freely assignable pads with light action and room light |
+| **Lamps** | Lamps and lamp types, templates, address map, fog machine |
+| **Moving Head** | Joystick, point A/B, BPM automation, movement patterns, positions, gobo & co. (only with a moving head) |
+| **Chases** | Editor for custom chases |
 | **Monitor** | Sent DMX values live, channel test, load of both cores |
-| **Update** | Update firmware/file system, backup & restore |
+| **System** | Wi‑Fi, passwords, schedule, Art‑Net/sACN, synchronization, MQTT / Home Assistant, display, buttons, version |
+| **Update** | Update from GitHub, upload firmware/file system, backup & restore |
+
+In detail: [manual](docs/manual/Manual.en.md).
 
 ### Art‑Net / sACN
-Enable it on the **DMX** page and choose the universe. Universe 1 corresponds to
+Enable it on the **System** page and choose the universe. Universe 1 corresponds to
 Art‑Net universe 0 or sACN universe 1 (as shown in QLC+). While data arrives, the PC controls
 the lamps; 3 s after the last packet the effects take over again.
 
 ### MQTT / Home Assistant
-Enter your broker on the **WLAN** page. Home Assistant finds the controller automatically as a
-light (on/off = blackout, brightness = master, color, effects), a preset selector and a BPM sensor.
+Enter your broker on the **System** page. Home Assistant finds the controller automatically as a
+light (on/off = blackout, brightness = master, color, effects), a preset selector and a BPM sensor,
+plus one button per assigned latched pad and the sensor "Aktive Taste" (active pad). Pads with a room
+light value send `{"brightness": N}` to `<topic>/room` – the matching automation is in
+[docs/home-assistant-raumlicht.md](docs/home-assistant-raumlicht.md) and on the Pads page.
 
 ### Several controllers
-On the **WLAN** page set one controller as **master** and the others as **slave**
+On the **System** page set one controller as **master** and the others as **slave**
 (same group, same Wi‑Fi). The slaves follow beat, effect, colors and drops.
 
 ---
@@ -196,12 +215,15 @@ On the **WLAN** page set one controller as **master** and the others as **slave*
 | `src/effects.cpp` | All effects, palette, chases, drop reactions |
 | `src/dmx.cpp` | DMX output (own task), transitions, moving head movement |
 | `src/state.cpp` | State, saving/loading in NVS, presets, backup |
+| `src/pads.cpp` | Pads page: assignment, latch/hold, room light |
 | `src/web*.cpp` | Web server, WebSocket and web API |
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW synchronization / MQTT & Home Assistant |
 | `src/display.cpp`, `buttons.cpp`, `schedule.cpp`, `wifi.cpp`, `ota.cpp` | Display, buttons, schedule, Wi‑Fi, updates |
 | `src/github_update.cpp` | Update directly from GitHub (update mode after a restart) |
 | `data/` | Web interface (HTML, CSS, JavaScript, translations) |
+| `docs/manual/` | Manual (German/English) with screenshots |
+| `tools/test_pads.py` | Device tests for the pads page (run against a real controller) |
 
 The work is split across both cores: **core 0** handles Wi‑Fi, audio analysis and the display,
 **core 1** DMX output, the web server and the effects.

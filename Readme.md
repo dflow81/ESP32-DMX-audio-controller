@@ -13,17 +13,22 @@ Tablet oder PC, auf Deutsch oder Englisch.
 
 Ideal für Partys, Partyräume, kleine Bühnen und Installationen.
 
+📘 **[Handbuch](docs/manual/Handbuch.md)** – die Bedienung Seite für Seite, mit Screenshots
+([English manual](docs/manual/Manual.en.md)).
+
 ---
 
 ## 📸 Screenshots
 
-| Live | Lampen & DMX |
+| Live | Tasten (Handy) |
 |---|---|
-| ![Live](screenshots/live.png) | ![Lampen & DMX](screenshots/lampen.png) |
-| **Moving Head** | **Lauflicht‑Editor** |
-| ![Moving Head](screenshots/movinghead.png) | ![Lauflicht-Editor](screenshots/lauflicht.png) |
-| **DMX‑Monitor** | **System** |
-| ![DMX-Monitor](screenshots/monitor.png) | ![System](screenshots/system.png) |
+| ![Live](docs/manual/img/de/live.png) | ![Tasten](docs/manual/img/de/pads.png) |
+| **Lampen & DMX** | **Live am Handy** |
+| ![Lampen & DMX](docs/manual/img/de/lamps.png) | ![Live am Handy](docs/manual/img/de/live-phone.png) |
+| **Lauflicht‑Editor** | **DMX‑Monitor** |
+| ![Lauflicht-Editor](docs/manual/img/de/chase.png) | ![DMX-Monitor](docs/manual/img/de/monitor.png) |
+
+Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 
 ---
 
@@ -49,8 +54,15 @@ Ideal für Partys, Partyräume, kleine Bühnen und Installationen.
 - **Cue‑Liste** (bis zu 32 Schritte) für feste Abläufe
 - **Drop‑Reaktion**: Strobe, weißer Blitz, Farbexplosion oder Preset – optional mit Nebelstoß
 - **Eigene Lauflichter** (4 Plätze, bis 8 Lampen × 16 Schritte) im grafischen Editor
-- **Strobe**, **Blackout** und **Nebel** als Live‑Knöpfe
+- **Strobe**, **Blackout** und **Nebel** als Live‑Knöpfe (feste Leiste mit Master, auch am Handy)
 - **Helligkeit folgt Lautstärke**, **Standby** ohne Musik, **Zeitplan** (Uhrzeit per Internet)
+
+### 🎹 Tasten‑Seite
+- **16 frei belegbare Tasten** (4 × 4) fürs Handy – Name, Farbe, Licht‑Aktion und Raumlicht‑Wert je Taste
+- Aktionen: Preset, Effekt, Farbe, Strobe, Blackout, weißer Blitz, Cue‑Liste, Auto‑Show
+- **Einrasten** oder **Halten** (Halte‑Tasten kehren beim Loslassen zum vorherigen Zustand zurück)
+- **Raumlicht über Home Assistant** dimmen (MQTT), Tasten erscheinen auch als Knöpfe in Home Assistant
+- Belegung im Controller gespeichert – alle Geräte sehen dieselben Tasten, die aktive leuchtet überall
 
 ### 🔦 Moving Heads
 - Joystick‑Steuerung, Bewegungsbereich über Punkt A/B
@@ -71,7 +83,8 @@ Ideal für Partys, Partyräume, kleine Bühnen und Installationen.
 - WLAN mit automatischem Hotspot und Wiederverbinden im Hintergrund
 - **Updates direkt von GitHub** per Knopfdruck, außerdem per Datei‑Upload oder aus PlatformIO
 - **Art‑Net / sACN (E1.31)**: Steuerung durch PC‑Lichtsoftware wie QLC+
-- **MQTT / Home Assistant** mit automatischer Erkennung (Licht, Preset‑Auswahl, BPM‑Sensor)
+- **MQTT / Home Assistant** mit automatischer Erkennung (Licht, Preset‑Auswahl, BPM‑Sensor,
+  Knöpfe der Tasten‑Seite, Raumlicht‑Signal)
 - **Mehrere Controller synchron** per ESP‑NOW (Master/Slave)
 - **Backup & Wiederherstellung** aller Einstellungen als Datei
 
@@ -119,7 +132,9 @@ Das Display bekommt 3,3 V.
 4. Auf der Seite **System** das eigene WLAN einrichten. Danach ist der Controller unter
    **`http://dmx-controller.local`** oder der IP erreichbar, die das Display anzeigt.
 5. Unter **Lampen** die Lampen anlegen (Startadresse, Typ, optional Gruppe) und mit **Test** prüfen.
-6. Auf der Startseite unter **Audio & Drop** das **Mikrofon einmessen**.
+6. Auf der Seite **Live** unter **Audio & Drop** das **Mikrofon einmessen**.
+
+Alles Weitere zur Bedienung steht im [Handbuch](docs/manual/Handbuch.md).
 
 **Ohne PlatformIO:** Unter [Releases](../../releases) liegt `dmx-controller-<version>-komplett.bin`.
 Mit dem [ESP Web Flasher](https://espressif.github.io/esptool-js/) (Chrome/Edge) an Adresse `0x0`
@@ -164,25 +179,31 @@ Danach weiter mit Schritt 3.
 
 | Seite | Inhalt |
 |---|---|
-| **Home** | Live‑Status, Effekte, Master, Strobe/Blackout/Nebel, Presets; einklappbar: Farbe, Tempo, Audio & Drop, Palette, Gruppen, Automatik, Cue‑Liste, virtuelle Bühne |
-| **WLAN** | Netzwerk, Passwortschutz, Synchronisation, MQTT / Home Assistant |
-| **DMX** | Fixtures und Fixture‑Typen, Vorlagen, Nebelmaschine, Zeitplan, Display, Taster, Art‑Net/sACN |
-| **Moving Head** | Joystick, Punkt A/B, BPM‑Automatik, Bewegungsmuster, Positionen, Gobo & Co. |
+| **Live** | Live‑Status, Effekte, Presets, Master‑Leiste mit Strobe/Blackout/Nebel; einklappbar: Farbe, Tempo, Audio & Drop, Palette, Gruppen, Automatik, Cue‑Liste, virtuelle Bühne |
+| **Tasten** | 16 frei belegbare Tasten mit Licht‑Aktion und Raumlicht |
+| **Lampen** | Lampen und Lampentypen, Vorlagen, Adressbelegung, Nebelmaschine |
+| **Moving Head** | Joystick, Punkt A/B, BPM‑Automatik, Bewegungsmuster, Positionen, Gobo & Co. (nur mit Moving Head) |
 | **Lauflicht** | Editor für eigene Lauflichter |
 | **Monitor** | Gesendete DMX‑Werte live, Kanaltest, Auslastung der beiden Cores |
-| **Update** | Firmware/Dateisystem aktualisieren, Backup & Wiederherstellung |
+| **System** | WLAN, Passwörter, Zeitplan, Art‑Net/sACN, Synchronisation, MQTT / Home Assistant, Display, Taster, Version |
+| **Update** | Update von GitHub, Firmware/Dateisystem hochladen, Backup & Wiederherstellung |
+
+Ausführlich: [Handbuch](docs/manual/Handbuch.md).
 
 ### Art‑Net / sACN
-Auf der Seite **DMX** einschalten und das Universum wählen. Universum 1 entspricht
+Auf der Seite **System** einschalten und das Universum wählen. Universum 1 entspricht
 Art‑Net‑Universum 0 bzw. sACN‑Universum 1 (wie in QLC+ angezeigt). Solange Daten kommen,
 steuert der PC die Lampen; 3 s nach dem letzten Paket übernehmen wieder die Effekte.
 
 ### MQTT / Home Assistant
-Broker auf der Seite **WLAN** eintragen. Home Assistant findet den Controller automatisch als
+Broker auf der Seite **System** eintragen. Home Assistant findet den Controller automatisch als
 Licht (an/aus = Blackout, Helligkeit = Master, Farbe, Effekte), Preset‑Auswahl und BPM‑Sensor.
+Dazu kommen ein Knopf je belegter Einrast‑Taste und der Sensor „Aktive Taste“. Tasten mit
+Raumlicht‑Wert senden `{"brightness": N}` an `<Topic>/room` – die passende Automation steht in
+[docs/home-assistant-raumlicht.md](docs/home-assistant-raumlicht.md) und auf der Tasten‑Seite.
 
 ### Mehrere Controller
-Auf der Seite **WLAN** einen Controller als **Master**, die anderen als **Slave** einstellen
+Auf der Seite **System** einen Controller als **Master**, die anderen als **Slave** einstellen
 (gleiche Gruppe, gleiches WLAN). Die Slaves übernehmen Beat, Effekt, Farben und Drops.
 
 ---
@@ -196,12 +217,15 @@ Auf der Seite **WLAN** einen Controller als **Master**, die anderen als **Slave*
 | `src/effects.cpp` | Alle Effekte, Palette, Lauflichter, Drop‑Reaktionen |
 | `src/dmx.cpp` | DMX‑Ausgabe (eigener Task), Übergänge, Moving‑Head‑Bewegung |
 | `src/state.cpp` | Zustand, Speichern/Laden im NVS, Presets, Backup |
+| `src/pads.cpp` | Tasten‑Seite: Belegung, Einrasten/Halten, Raumlicht |
 | `src/web*.cpp` | Webserver, WebSocket und Web‑API |
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW‑Synchronisation / MQTT & Home Assistant |
 | `src/display.cpp`, `buttons.cpp`, `schedule.cpp`, `wifi.cpp`, `ota.cpp` | Display, Taster, Zeitplan, WLAN, Updates |
 | `src/github_update.cpp` | Update direkt von GitHub (Update‑Modus nach Neustart) |
 | `data/` | Web‑Oberfläche (HTML, CSS, JavaScript, Übersetzungen) |
+| `docs/manual/` | Handbuch (Deutsch/Englisch) mit Screenshots |
+| `tools/test_pads.py` | Gerätetests der Tasten‑Seite (laufen gegen einen echten Controller) |
 
 Die Arbeit ist auf beide Kerne verteilt: **Core 0** übernimmt WLAN, Audio‑Analyse und Display,
 **Core 1** DMX‑Ausgabe, Webserver und Effekte.
