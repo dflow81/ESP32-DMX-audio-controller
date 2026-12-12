@@ -232,6 +232,15 @@ def t_buttons_from_config_restart():
         reset_pins()
 
 
+# ---------------- Task 4 ----------------
+
+def t_page_has_pins_section():
+    st, html = req("/wifi")
+    assert st == 200, st
+    assert 'id="pinsSection"' in html
+    assert "include/buttons.h" not in html
+
+
 TESTS = {k: v for k, v in globals().items() if k.startswith("t_")}
 
 

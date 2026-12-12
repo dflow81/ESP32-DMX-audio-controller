@@ -69,7 +69,7 @@
         </div>
         <div class="btn-row"><button class="btn-save" onclick="savePasswords()">Passwörter speichern</button></div>
         <p class="hint">Ab Werk: Update-Login admin / dmxupdate, Hotspot 12345678. Diese Passwörter stehen öffentlich im Quellcode – bitte ändern. Das Update-Passwort gilt auch für den Upload aus PlatformIO; das Hotspot-Passwort ab dem nächsten Start des Hotspots. Der Tap-Taster beim Einschalten setzt beide auf Werkseinstellung zurück.</p>
-        <p class="hint"><b>Passwort vergessen?</b> Beim Einschalten des Controllers den Tap-Taster (GPIO 14) gedrückt halten –
+        <p class="hint"><b>Passwort vergessen?</b> Beim Einschalten des Controllers einen Tap-Taster (siehe „Anschlüsse (Pins)“, Werkseinstellung GPIO 14) gedrückt halten –
             dann ist der Passwortschutz wieder aus.</p>
     </section>
 
@@ -170,18 +170,50 @@
             </label>
         </div>
         <p class="hint">Schützt das OLED vor dem Einbrennen. Nach der halben Zeit wird es gedimmt; Musik, Bedienung oder ein Taster wecken es wieder.</p>
+    </section>
+
+    <!-- ===================== PINS ===================== -->
+    <details class="card fold" id="pinsSection">
+        <summary>Anschlüsse (Pins)</summary>
+        <p class="hint">An welchen GPIOs Mikrofon, DMX-Modul, Display und Taster hängen. Angeboten werden nur Pins, die
+            beim ESP32 gefahrlos nutzbar sind. Speichern startet den Controller neu.</p>
+
+        <div class="section-label">Mikrofon (I2S)</div>
+        <div class="form-row">
+            <label class="field narrow">WS<select id="pinMicWs" data-role="out"></select></label>
+            <label class="field narrow">SCK<select id="pinMicSck" data-role="out"></select></label>
+            <label class="field narrow">SD<select id="pinMicSd" data-role="in"></select></label>
+        </div>
+
+        <div class="section-label">DMX (RS485-Modul)</div>
+        <div class="form-row">
+            <label class="field narrow">TX<select id="pinDmxTx" data-role="out"></select></label>
+            <label class="field narrow">Enable<select id="pinDmxEn" data-role="out" data-none="1"></select></label>
+        </div>
+        <p class="hint">Enable „keiner“ nur für Module, die die Senderichtung selbst umschalten. Beim MAX485 muss Enable (DE/RE) an einen Pin.</p>
+
+        <div class="section-label">Display</div>
+        <label class="check"><input type="checkbox" id="pinDisplay" onchange="pinsChanged()"> Display vorhanden</label>
+        <div class="form-row">
+            <label class="field narrow">SDA<select id="pinSda" data-role="out"></select></label>
+            <label class="field narrow">SCL<select id="pinScl" data-role="out"></select></label>
+        </div>
+        <p class="hint">Ohne Display sind SDA und SCL frei, z. B. für Taster.</p>
 
         <div class="section-label">Taster / Fußschalter</div>
-        <table>
-            <tr><th>GPIO</th><th>Funktion</th></tr>
-            <tr><td>25</td><td>Strobe (halten)</td></tr>
-            <tr><td>26</td><td>Blackout an/aus</td></tr>
-            <tr><td>27</td><td>Nebel (halten)</td></tr>
-            <tr><td>14</td><td>Tap-Tempo</td></tr>
-            <tr><td>13</td><td>Nächstes Preset</td></tr>
-        </table>
-        <p class="hint">Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). Die Belegung steht in <code>include/buttons.h</code>.</p>
-    </section>
+        <div id="pinButtons"></div>
+        <div class="btn-row"><button id="pinAddBtn" onclick="addPinButton()">+ Taster hinzufügen</button></div>
+        <p class="hint">Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). GPIO 34–39 haben keinen
+            eingebauten Pull-up: dort einen Widerstand (z. B. 10 kΩ) nach 3,3 V ergänzen. Bei „Taste“ löst der Taster
+            eine Taste der Seite <a href="/pads.html">Tasten</a> aus – Halte-Tasten wirken, solange er gedrückt ist.</p>
+
+        <p id="pinEscape" class="hint"></p>
+        <p id="pinMsg" class="error-text"></p>
+        <div class="btn-row">
+            <button class="btn-save" id="pinSaveBtn" onclick="savePins()">Pins speichern</button>
+            <button onclick="resetPins()">Pins auf Werkseinstellung</button>
+        </div>
+    </details>
 
     <!-- ===================== VERSION ===================== -->
     <section class="card">
@@ -515,7 +547,161 @@ function clearWifi() {
     }, offline);
 }
 
+// ---------- Pins ----------
+const PIN_FNS = [["strobe", "Strobe (halten)"], ["blackout", "Blackout an/aus"], ["fog", "Nebel (halten)"],
+    ["tap", "Tap-Tempo"], ["next", "Nächstes Preset"], ["prev", "Vorheriges Preset"], ["flash", "Blitz (halten)"],
+    ["autoshow", "Auto-Show an/aus"], ["pad", "Taste (Tasten-Seite)"]];
+const PIN_FIELDS = { micWs: "pinMicWs", micSck: "pinMicSck", micSd: "pinMicSd", dmxTx: "pinDmxTx",
+    dmxEn: "pinDmxEn", sda: "pinSda", scl: "pinScl" };
+let pinInfo = null;
+
+function fillPinSelect(sel, role, value) {
+    const list = role === "in" ? pinInfo.in : pinInfo.out;
+    sel.replaceChildren();
+    if (sel.dataset.none) sel.add(new Option(t("keiner"), -1));
+    for (const p of list) sel.add(new Option(p >= 34 ? `GPIO ${p} ${t("(nur Eingang, Pull-up nötig)")}` : `GPIO ${p}`, p));
+    sel.value = value;
+    sel.onchange = pinsChanged;
+}
+
+function pinButtonRow(b) {
+    const row = document.createElement("div");
+    row.className = "form-row pin-btn";
+    const pin = document.createElement("select");
+    pin.dataset.role = "in";
+    fillPinSelect(pin, "in", b.pin);
+    const fn = document.createElement("select");
+    for (const [v, label] of PIN_FNS) fn.add(new Option(t(label), v));
+    fn.value = b.fn;
+    const pad = document.createElement("select");
+    for (let i = 1; i <= 16; i++) pad.add(new Option(t("Taste") + " " + i, i));
+    pad.value = b.pad || 1;
+    const del = document.createElement("button");
+    del.textContent = "×";
+    del.title = t("Taster entfernen");
+    del.onclick = () => { row.remove(); pinsChanged(); };
+    fn.onchange = pad.onchange = pinsChanged;
+    const wrap = (label, el, wide) => {
+        const l = document.createElement("label");
+        l.className = wide ? "field" : "field narrow";
+        l.append(t(label), el);
+        return l;
+    };
+    row.append(wrap("Pin", pin), wrap("Funktion", fn, true), wrap("Taste", pad), del);
+    return row;
+}
+
+function addPinButton() {
+    const box = document.getElementById("pinButtons");
+    if (box.children.length >= 8) return;
+    const used = new Set(pinUses().map(u => u.pin));
+    const free = pinInfo.in.find(p => !used.has(p) && p < 34) ?? pinInfo.in[0];
+    box.append(pinButtonRow({ pin: free, fn: "tap" }));
+    pinsChanged();
+}
+
+function showPins(p) {
+    for (const [k, id] of Object.entries(PIN_FIELDS)) {
+        const sel = document.getElementById(id);
+        fillPinSelect(sel, sel.dataset.role, p[k]);
+    }
+    document.getElementById("pinDisplay").checked = p.display;
+    document.getElementById("pinButtons").replaceChildren(...p.buttons.map(pinButtonRow));
+    pinsChanged();
+}
+
+function readPins() {
+    const p = {};
+    for (const [k, id] of Object.entries(PIN_FIELDS)) p[k] = +document.getElementById(id).value;
+    p.display = document.getElementById("pinDisplay").checked;
+    p.buttons = [...document.querySelectorAll("#pinButtons .pin-btn")].map(row => {
+        const [pin, fn, pad] = row.querySelectorAll("select");
+        const b = { pin: +pin.value, fn: fn.value };
+        if (fn.value === "pad") b.pad = +pad.value;
+        return b;
+    });
+    return p;
+}
+
+// All used pins with their select (display pins only when the display is present)
+function pinUses() {
+    const p = readPins(), uses = [];
+    const add = (pin, sel) => { if (pin >= 0) uses.push({ pin, sel }); };
+    for (const k of ["micWs", "micSck", "micSd", "dmxTx", "dmxEn"]) add(p[k], document.getElementById(PIN_FIELDS[k]));
+    if (p.display) { add(p.sda, document.getElementById("pinSda")); add(p.scl, document.getElementById("pinScl")); }
+    document.querySelectorAll("#pinButtons .pin-btn").forEach(row => {
+        const sel = row.querySelector("select");
+        add(+sel.value, sel);
+    });
+    return uses;
+}
+
+// Same rule as the controller: tap buttons with pull-up, otherwise GPIO 14 if it is free
+function pinEscape(p, uses) {
+    const taps = p.buttons.filter(b => b.fn === "tap" && b.pin < 34).map(b => b.pin);
+    if (taps.length) return taps;
+    return uses.some(u => u.pin === 14) ? [] : [14];
+}
+
+function pinsChanged() {
+    if (!pinInfo) return;
+    const p = readPins();
+    const disp = p.display;
+    document.getElementById("pinSda").disabled = !disp;
+    document.getElementById("pinScl").disabled = !disp;
+    document.querySelectorAll("#pinButtons .pin-btn").forEach(row => {
+        const [, fn, pad] = row.querySelectorAll("select");
+        pad.parentElement.style.display = fn.value === "pad" ? "" : "none";
+    });
+    document.getElementById("pinAddBtn").disabled = document.getElementById("pinButtons").children.length >= 8;
+
+    const uses = pinUses(), count = {};
+    for (const u of uses) count[u.pin] = (count[u.pin] || 0) + 1;
+    document.querySelectorAll("#pinsSection select").forEach(s => s.classList.remove("pin-bad"));
+    const dup = uses.filter(u => count[u.pin] > 1);
+    dup.forEach(u => u.sel.classList.add("pin-bad"));
+    document.getElementById("pinMsg").textContent = dup.length ? `GPIO ${dup[0].pin} ist doppelt belegt` : "";
+    document.getElementById("pinSaveBtn").disabled = dup.length > 0;
+
+    const esc = pinEscape(p, uses), el = document.getElementById("pinEscape");
+    el.style.color = esc.length ? "" : "var(--danger)";
+    el.textContent = esc.length ? `Notausgang (Passwort vergessen): beim Einschalten GPIO ${esc.join(", ")} gedrückt halten`
+        : "Kein Notausgang belegt – lege einen Tap-Taster an";
+}
+
+function loadPins() {
+    fetch("/api/pins").then(r => r.json()).then(info => {
+        pinInfo = info;
+        showPins(info.pins);
+    }).catch(() => {});
+}
+
+function pinsRestarting() {
+    alert("Gespeichert! Controller startet neu.");
+    setTimeout(() => location.reload(), 15000);
+}
+
+function savePins() {
+    const p = readPins();
+    if (!confirm("Der Controller startet neu, das Licht ist kurz aus. Pins speichern?")) return;
+    fetch("/api/pins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) })
+        .then(async res => {
+            if (res.ok) return pinsRestarting();
+            const txt = res.status === 400 ? await res.text() : "";
+            alert(txt ? t("Fehler:") + " " + t(txt) : failMsg(res, "Fehler beim Speichern."));
+        }, offline);
+}
+
+function resetPins() {
+    if (!confirm("Alle Pins auf Werkseinstellung setzen? Der Controller startet neu, das Licht ist kurz aus.")) return;
+    fetch("/api/resetPins", { method: "POST" }).then(res => {
+        if (res.ok) pinsRestarting();
+        else alert(failMsg(res, "Fehler beim Speichern."));
+    }, offline);
+}
+
 loadNet();
+loadPins();
 setInterval(pollMqtt, 3000);
 </script>
 </body>

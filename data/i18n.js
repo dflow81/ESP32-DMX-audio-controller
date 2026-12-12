@@ -269,8 +269,8 @@
         "Schützt alle Seiten und Funktionen. Nach dem Einschalten fragt der Browser einmal nach Benutzer und Passwort. Update und Backup nutzen dann ebenfalls dieses Passwort.":
             "Protects all pages and functions. After enabling, the browser asks once for user and password. Update and backup then use this password too.",
         "Passwort vergessen?": "Forgot the password?",
-        "Beim Einschalten des Controllers den Tap-Taster (GPIO 14) gedrückt halten – dann ist der Passwortschutz wieder aus.":
-            "Hold the tap button (GPIO 14) while powering on the controller – this turns the password protection off.",
+        "Beim Einschalten des Controllers einen Tap-Taster (siehe „Anschlüsse (Pins)“, Werkseinstellung GPIO 14) gedrückt halten – dann ist der Passwortschutz wieder aus.":
+            "Hold a tap button (see “Connections (pins)”, factory setting GPIO 14) while powering on the controller – this turns the password protection off.",
         "Das Passwort muss mindestens 4 Zeichen haben.": "The password must have at least 4 characters.",
         "Bitte zuerst ein Passwort eingeben.": "Please enter a password first.",
         "Passwortschutz ist an. Der Browser fragt gleich nach Benutzer und Passwort.":
@@ -344,9 +344,28 @@
             "Protects the OLED from burn-in. After half the time it is dimmed; music, interaction or a button wakes it up.",
         "Taster / Fußschalter": "Buttons / footswitch", "GPIO": "GPIO", "Strobe (halten)": "Strobe (hold)",
         "Blackout an/aus": "Blackout on/off", "Nebel (halten)": "Fog (hold)", "Tap-Tempo": "Tap tempo",
-        "Nächstes Preset": "Next preset",
-        "Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). Die Belegung steht in":
-            "Connect each button between GPIO and GND (no resistors needed). The mapping is in",
+        "Nächstes Preset": "Next preset", "Vorheriges Preset": "Previous preset", "Blitz (halten)": "Flash (hold)",
+        "Auto-Show an/aus": "Auto show on/off", "Taste (Tasten-Seite)": "Pad (Pads page)",
+        "Anschlüsse (Pins)": "Connections (pins)",
+        "An welchen GPIOs Mikrofon, DMX-Modul, Display und Taster hängen. Angeboten werden nur Pins, die beim ESP32 gefahrlos nutzbar sind. Speichern startet den Controller neu.":
+            "Which GPIOs the microphone, DMX module, display and buttons are connected to. Only pins that are safe to use on the ESP32 are offered. Saving restarts the controller.",
+        "Mikrofon (I2S)": "Microphone (I2S)", "DMX (RS485-Modul)": "DMX (RS485 module)", "keiner": "none",
+        "Enable „keiner“ nur für Module, die die Senderichtung selbst umschalten. Beim MAX485 muss Enable (DE/RE) an einen Pin.":
+            "Enable “none” only for modules that switch the direction by themselves. With a MAX485, Enable (DE/RE) must be on a pin.",
+        "Display vorhanden": "Display present",
+        "Ohne Display sind SDA und SCL frei, z. B. für Taster.": "Without a display, SDA and SCL are free, e.g. for buttons.",
+        "+ Taster hinzufügen": "+ Add button", "Taster entfernen": "Remove button", "Pin": "Pin",
+        "(nur Eingang, Pull-up nötig)": "(input only, pull-up needed)",
+        "Jeden Taster zwischen GPIO und GND anschließen (keine Widerstände nötig). GPIO 34–39 haben keinen eingebauten Pull-up: dort einen Widerstand (z. B. 10 kΩ) nach 3,3 V ergänzen. Bei „Taste“ löst der Taster eine Taste der Seite":
+            "Connect each button between GPIO and GND (no resistors needed). GPIO 34–39 have no built-in pull-up: add a resistor (e.g. 10 kΩ) to 3.3 V there. With “Pad” the button triggers a pad of the",
+        "aus – Halte-Tasten wirken, solange er gedrückt ist.": "page – hold pads act while it is held down.",
+        "Pins speichern": "Save pins", "Pins auf Werkseinstellung": "Reset pins to factory",
+        "Kein Notausgang belegt – lege einen Tap-Taster an": "No emergency reset assigned – add a tap button",
+        "Der Controller startet neu, das Licht ist kurz aus. Pins speichern?":
+            "The controller restarts, the lights go off briefly. Save pins?",
+        "Alle Pins auf Werkseinstellung setzen? Der Controller startet neu, das Licht ist kurz aus.":
+            "Reset all pins to factory settings? The controller restarts, the lights go off briefly.",
+        "Ungültige Pin-Angaben": "Invalid pin settings", "Taster: ungültige Funktion": "Button: invalid function",
         "PC-Steuerung (Art-Net / sACN)": "PC control (Art-Net / sACN)",
         "Steuerung per Art-Net / sACN erlauben": "Allow control via Art-Net / sACN", "Universum:": "Universe:",
         "In der Lichtsoftware (z. B. QLC+) einen Art-Net- oder E1.31-Ausgang auf":
@@ -486,7 +505,16 @@
     };
 
     // Texts with inserted values
+    const PIN_NAMES = n => n.replace(/^Mikrofon /, "Microphone ").replace(/^Taster (\d+)$/, "Button $1");
     const PATTERNS = [
+        // System page: pins (controller messages and the page's own)
+        [/^GPIO (\d+) ist doppelt belegt \((.*) und (.*)\)$/, (m, p, a, b) => `GPIO ${p} is used twice (${PIN_NAMES(a)} and ${PIN_NAMES(b)})`],
+        [/^GPIO (\d+) ist doppelt belegt$/, "GPIO $1 is used twice"],
+        [/^(.*): GPIO (\d+) kann nur Eingang \(nur Mikrofon SD oder Taster\)$/, (m, a, p) => `${PIN_NAMES(a)}: GPIO ${p} is input only (only microphone SD or buttons)`],
+        [/^(.*): GPIO (\d+) ist nicht erlaubt$/, (m, a, p) => `${PIN_NAMES(a)}: GPIO ${p} is not allowed`],
+        [/^(.*): kein Pin gewählt$/, (m, a) => `${PIN_NAMES(a)}: no pin selected`],
+        [/^Notausgang \(Passwort vergessen\): beim Einschalten GPIO (.*) gedrückt halten$/,
+         "Emergency reset (forgotten password): hold GPIO $1 while powering on"],
         // Lamps & DMX page: problems, map tooltips, form checks
         [/^(.*): Typ „(.*)“ fehlt$/, '$1: type "$2" is missing'],
         [/^(.*): endet bei Kanal (\d+) \(max\. 512\)$/, "$1: ends at channel $2 (max. 512)"],
