@@ -102,7 +102,9 @@ was der Effekt macht.
 Die Musik‑Effekte (**Disco**, **Disco2**, **Light Organ**, **Pump**, **Snare Flash**, **Bass Wave**)
 reagieren direkt auf Kick, Snare und Bass. Der Takt läuft auch in Breakdowns (ohne Kick) im gemerkten
 Tempo weiter; **Pump** pulsiert dort schwächer und beim Drop wieder voll. Erst nach etwa 4 s Stille
-(oder 30 s ohne Kick) hält der Takt an (BPM 0).
+(oder 30 s ohne Kick) hält der Takt an (BPM 0). Ohne festen Rhythmus (z. B. Wiener Walzer ohne
+Schlagzeug, Balladen) hält er nach etwa 10–15 s ebenfalls an, statt mit falschem Tempo weiterzulaufen;
+für solche Lieder das Tempo per **TAP** vorgeben.
 
 ### 3.4 Presets
 

@@ -232,6 +232,20 @@ static void drop_tempo() {
     CHECK(fabs(bpm - 136) <= 0.5, "bpm %.1f", bpm);
 }
 
+// No steady rhythm any more (rubato, a waltz without drums): the clock stops instead of
+// running on at a wrong tempo
+static void rhythm_lost() {
+    Signal sig = synth("rhythm_lost");
+    Run r = analyse(sig);
+    double end = sig.truth.breakMs[0];
+    int late = 0;
+    for (auto &e : r.beats) if (e.ms > end + 15000) late++;   // estimate window ~6 s + 8 s
+    Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, 4000, end);
+    printf("  rhythm_lost          before recall %.3f, beats from 15 s after the rhythm %d\n", m.recall(), late);
+    CHECK(m.recall() >= 0.95, "before %.3f", m.recall());
+    CHECK(late <= 3, "beats without rhythm %d", late);
+}
+
 static void start_from_silence() {
     Signal sig = synth("start_from_silence");
     Run r = analyse(sig);
@@ -417,6 +431,7 @@ static Test tests[] = {
     {"beats_breakdown", beats_breakdown},
     {"tempo_change", tempo_change},
     {"drop_tempo", drop_tempo},
+    {"rhythm_lost", rhythm_lost},
     {"start_from_silence", start_from_silence},
     {"music_stops", music_stops},
     {"noise_beats", noise_beats},

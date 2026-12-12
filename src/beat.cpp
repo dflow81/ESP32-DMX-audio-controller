@@ -31,6 +31,9 @@
 #define TEMPO_EVERY 8      // estimate every 8 steps (~93 ms)
 #define TEMPO_SURE  0.30f  // autocorrelation peak / energy: rhythm clearly present
 #define SWITCH_MS   2000   // a different tempo must win this long before the clock switches
+#define RHYTHM_LOST_MS 8000 // no confirmation of the clock this long → clock stops
+                            // (rubato, a waltz without drums; not in a breakdown after a groove)
+#define RESTART_SURE 22     // after that: ~2 s of clear rhythm before the clock starts again
 
 // Beat clock
 #define PHASE_GAIN  0.2f   // how strongly an onset near the expected beat pulls the clock
@@ -163,6 +166,12 @@ struct BeatTracker::Impl {
     uint32_t lastDropMs;
     bool anyDrop;
 
+    // --- rhythm still there? ---
+    uint32_t rhythmMs;           // last tempo estimate that fitted the clock
+    uint32_t clockGrooveMs;      // last time kicks marked the clock's beats …
+    bool clockGroove;            // … at all since the clock started
+    bool rhythmLost;             // the clock stopped for lack of rhythm (restart needs more)
+
     // --- time base ---
     uint32_t epoch;              // device time of the first step after the reset
     bool haveEpoch;
@@ -222,6 +231,10 @@ struct BeatTracker::Impl {
         strength = 1;
         silentSince = 0;
         silent = false;
+        rhythmMs = 0;
+        clockGrooveMs = 0;
+        clockGroove = false;
+        rhythmLost = false;
         clearBeatKicks();
         lastGridKickMs = 0;
         anyGridKick = false;
@@ -515,11 +528,28 @@ struct BeatTracker::Impl {
         double cand = lag * STEP_MS;
         double bpm = 60000.0 / cand;
         DBG("T %6u cand %.1f conf %.2f ac2 %.2f sure %d per %.1f kicks %d\n", now, bpm, conf, ac[2 * best] / ac0, sure, sure ? 60000 / period : 0, kicksSeen);
+        if (sure) {
+            // No rhythm any more: the estimate jumps around and no longer fits the clock. After
+            // a groove (kicks marked the beats) that is a breakdown: the clock runs on (stop rules)
+            if (kicksMarkBeat()) { clockGrooveMs = now; clockGroove = true; }
+            // confirmed by a clear estimate at the clock's tempo, or by kicks on the beats
+            if ((conf >= TEMPO_SURE && sameTempo(cand, period)) || kicksOnBeats(2)) rhythmMs = now;
+            bool groove = clockGroove && now - clockGrooveMs < NO_KICK_STOP_MS;
+            if (!groove && now - rhythmMs > RHYTHM_LOST_MS) {
+                DBGD("S %6u stop clock: no rhythm for %u ms\n", now, now - rhythmMs);
+                sure = false;
+                sureCount = 0;
+                candPeriod = 0;
+                rhythmLost = true;
+                clearBeatKicks();
+                return;
+            }
+        }
         if (bpm < 70 || bpm > 180) return;
 
         if (!sure) {
             sureCount = conf > TEMPO_SURE ? sureCount + 1 : 0;
-            if (sureCount >= 3 && kicksSeen >= 4) startClock(cand, now);
+            if (sureCount >= (rhythmLost ? RESTART_SURE : 3) && kicksSeen >= 4) startClock(cand, now);
             return;
         }
         checkPhase(now);
@@ -557,6 +587,9 @@ struct BeatTracker::Impl {
         period = p;
         refPeriod = p;
         candPeriod = 0;
+        rhythmMs = now;
+        clockGroove = false;
+        rhythmLost = false;
         alignToLastPeak(now);
     }
 
@@ -644,6 +677,14 @@ struct BeatTracker::Impl {
         nextBeat += KICK_PHASE_GAIN * e;
         period += FREQ_GAIN * e;
         period = fmin(fmax(period, refPeriod * 0.98), refPeriod * 1.02);
+    }
+
+    // Kicks on at least n of the last 8 clock beats (false while fewer than 8 were checked)
+    bool kicksOnBeats(int n) {
+        if (beatKickN < 8) return false;
+        int c = 0;
+        for (int i = 1; i <= 8; i++) c += beatKick[(beatKickPos - i + GROOVE_BEATS) % GROOVE_BEATS];
+        return c >= n;
     }
 
     // Kicks on at least 2 of the last 8 clock beats (rock, pop, 1+3 too; not in a breakdown)

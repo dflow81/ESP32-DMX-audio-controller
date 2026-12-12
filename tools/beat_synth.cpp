@@ -281,6 +281,24 @@ Signal synth(const char *name) {
         ms = edmBars(y, ms, 128, 16);
         return finish(y, 128);
     }
+    if (n == "rhythm_lost") {   // schlager (kick on 1+3), then music without a steady rhythm
+        for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 130, 1.0f, false);
+        y.beats(0, ms, 130);
+        y.t.breakMs.push_back(ms);
+        double end = ms + 30000, t = ms;
+        // held chord on multiples of the step rate (86.13 Hz): a pure sine off that grid
+        // ripples with the step phase (a synthetic artefact real instruments don't have)
+        for (int h : {3, 4, 5}) y.tone(ms, 30000, 44100.0f / 512 * h, 2500, 800);
+        while (t < end) {
+            float r = (rnd() + 1) / 2;   // 0 … 1
+            if (r < 0.5f) y.hat(t, 3000 + 2000 * r);
+            else y.snare(t, 2500 * r);
+            if (r > 0.8f) y.bass(t, 300, 55.0f, 5000);
+            t += 60 + 340 * (rnd() + 1) / 2;   // dense, irregular notes (~5 per second, as measured)
+        }
+        ms = end;
+        return finish(y, 0);
+    }
     if (n == "drop_faster") {   // after the breakdown the drop runs 1.5 % faster (clock tempo off)
         ms = edmBars(y, 0, 134, 16);
         ms = breakdown(y, ms, 134, 8, true);
@@ -399,6 +417,6 @@ const std::vector<const char *> &synthNames() {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
         "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
-        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break", "drop_faster"};
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break", "drop_faster", "rhythm_lost"};
     return names;
 }

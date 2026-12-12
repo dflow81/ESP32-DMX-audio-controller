@@ -101,7 +101,9 @@ transition). **Long‑press** (on a PC: hover) shows what the effect does.
 The music effects (**Disco**, **Disco2**, **Light Organ**, **Pump**, **Snare Flash**, **Bass Wave**)
 react directly to kick, snare and bass. The beat keeps running at the remembered tempo through
 breakdowns (no kick); **Pump** pulses weaker there and at full strength again on the drop. The beat
-only stops (BPM 0) after about 4 s of silence (or 30 s without a kick).
+only stops (BPM 0) after about 4 s of silence (or 30 s without a kick). Without a steady rhythm
+(e.g. a Viennese waltz without drums, ballads) it also stops after about 10–15 s instead of running on
+at a wrong tempo; for such songs set the tempo with **TAP**.
 
 ### 3.4 Presets
 
