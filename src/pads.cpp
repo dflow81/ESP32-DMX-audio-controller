@@ -116,8 +116,10 @@ static bool colorIs(const String &hex) {
     return state.colorR == r && state.colorG == g && state.colorB == b;
 }
 
-// A light action that sets a mood ends the cue list and the auto show (stays off, Q17 a)
-static void stopShow() {
+// A light action that sets a mood ends the blackout (the mood must be visible), the cue list
+// and the auto show (stays off, Q17 a)
+static void startMood() {
+    state.blackout = false;
     state.cueRunning = false;
     if (state.autoShow) {
         state.autoShow = false;
@@ -160,19 +162,19 @@ static PadResult padPressAction(int n) {
     case PAD_PRESET: {
         int idx = findPreset(p.param);
         if (idx < 0) return PAD_MISSING;
-        stopShow();
+        startMood();
         applyPreset(idx, true);
         break;
     }
     case PAD_EFFECT:
-        stopShow();
+        startMood();
         if (state.currentEffect != p.param) state.fadeRequest = true;
         state.currentEffect = p.param;
         state.activePreset = -1;
         markConfigDirty();
         break;
     case PAD_COLOR:
-        stopShow();
+        startMood();
         hexToColor(p.param, state.colorR, state.colorG, state.colorB);
         state.currentEffect = "static";
         state.activePreset = -1;
@@ -274,6 +276,7 @@ static void holdRebase(PadAction act) {
     if (act == PAD_PRESET || act == PAD_EFFECT || act == PAD_COLOR) {
         holdSnap = capturePreset("");
         snapPresetName = activePresetName();
+        snapBlackout = false;   // the tapped mood ended the blackout: stays so after the release
     } else if (act == PAD_BLACKOUT) {
         snapBlackout = state.blackout;
     }
@@ -325,18 +328,21 @@ PadResult padHold(int n, PadHoldMode mode) {
         int idx = findPreset(p.param);
         if (idx < 0) return PAD_MISSING;
         applyPreset(idx, false);
+        state.blackout = false;   // visible while held (release restores the blackout)
         break;
     }
     case PAD_EFFECT:
         if (state.currentEffect != p.param) state.fadeRequest = true;
         state.currentEffect = p.param;
         state.activePreset = -1;
+        state.blackout = false;
         break;
     case PAD_COLOR:
         hexToColor(p.param, state.colorR, state.colorG, state.colorB);
         state.currentEffect = "static";
         state.activePreset = -1;
         state.fadeRequest = true;
+        state.blackout = false;
         break;
     case PAD_BLACKOUT: state.blackout = true; break;
     case PAD_STROBE:   state.manualStrobeUntil = holdUntil; break;

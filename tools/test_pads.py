@@ -333,6 +333,34 @@ def t_hold_room_restores():
         assert pads()["room"] == RESTORED, pads()["room"]
 
 
+def t_mood_pad_ends_blackout():
+    """Nach der Blackout-Taste schaltet eine Effekt-, Farb- oder Preset-Taste das Licht wieder an."""
+    with Restore():
+        with_pads({0: {"name": "Dunkel", "act": "blackout"},
+                   1: {"name": "Rb", "act": "effect", "param": "rainbow"},
+                   2: {"name": "Rot", "act": "color", "param": "#ff0000"}})
+        for other in (2, 3):
+            press(1)
+            assert status()["blackout"] is True
+            press(other)
+            st = status()
+            assert st["blackout"] is False, f"Taste {other}: Blackout bleibt an"
+            assert pads()["lit"][0] is False
+
+
+def t_hold_mood_during_blackout():
+    """Halte-Taste mit Effekt im Blackout: sichtbar solange gedrückt, danach wieder Blackout."""
+    with Restore():
+        with_pads({0: {"name": "Dunkel", "act": "blackout"},
+                   1: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        press(1)
+        assert status()["blackout"] is True
+        assert press(2, "down")[0] == 200
+        assert status()["blackout"] is False
+        assert press(2, "up")[0] == 200
+        assert status()["blackout"] is True
+
+
 def t_hold_pad_press_is_400():
     with Restore():
         with_pads({0: {"name": "St", "act": "strobe"}})

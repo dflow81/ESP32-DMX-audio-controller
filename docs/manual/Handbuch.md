@@ -204,7 +204,8 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
 | **Auto‑Show an/aus** | an/aus | – |
 
 - **Preset‑, Effekt‑ und Farb‑Tasten** verhalten sich wie Radioknöpfe: erneutes Antippen ändert
-  nichts. **Blackout, Cue‑Liste und Auto‑Show** schalten beim zweiten Tippen wieder aus.
+  nichts. **Blackout, Cue‑Liste und Auto‑Show** schalten beim zweiten Tippen wieder aus. Eine
+  Preset‑, Effekt‑ oder Farb‑Taste beendet auch einen Blackout, damit die Stimmung zu sehen ist.
 - Eine eingerastete Licht‑Aktion **beendet eine laufende Cue‑Liste und schaltet die Auto‑Show aus**,
   damit die gewählte Stimmung nicht nach ein paar Sekunden überschrieben wird. Zurück geht es mit der
   Taste *Auto‑Show an/aus* oder auf der Live‑Seite.

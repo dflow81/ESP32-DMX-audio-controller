@@ -201,7 +201,8 @@ start a preset and set the ceiling light to 20 %.
 | **Auto show on/off** | on/off | – |
 
 - **Preset, effect and color pads** behave like radio buttons: tapping again changes nothing.
-  **Blackout, cue list and auto show** switch off on the second tap.
+  **Blackout, cue list and auto show** switch off on the second tap. A preset, effect or color pad
+  also ends a blackout, so the mood can be seen.
 - A latched light action **ends a running cue list and turns the auto show off**, so the chosen mood
   is not replaced after a few seconds. Turn it back on with an *Auto show on/off* pad or on the
   Live page.
