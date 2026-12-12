@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Gerätetests für die Tasten-Seite (laufen gegen den echten Controller).
+
+Aufruf:  python3 tools/test_pads.py [testname ...]     (ohne Namen: alle)
+Umgebung: DMX_HOST (Standard 192.168.178.163)
+
+Jeder Test stellt danach die vorherige Belegung wieder her.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HOST = os.environ.get("DMX_HOST", "192.168.178.163")
+BASE = "http://" + HOST
+
+
+class Skip(Exception):
+    pass
+
+
+def req(path, body=None, method=None):
+    """Gibt (status, text) zurück, ohne bei 4xx eine Ausnahme zu werfen."""
+    data = None if body is None else json.dumps(body).encode()
+    r = urllib.request.Request(BASE + path, data=data, method=method or ("POST" if data else "GET"))
+    r.add_header("X-DMX", "1")
+    if data:
+        r.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(r, timeout=8) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def jget(path):
+    st, txt = req(path)
+    assert st == 200, f"{path} → {st} {txt}"
+    return json.loads(txt)
+
+
+def pads():
+    return jget("/api/pads")
+
+
+def save(pad_list, rev):
+    return req("/api/savePads", {"pads": pad_list, "rev": rev})
+
+
+def empty_pad():
+    return {"name": "", "color": "#4fc3f7", "hold": False, "act": "none", "param": "", "room": -1}
+
+
+def with_pads(changes):
+    """Speichert eine Belegung mit den angegebenen Tasten {index: pad} (Rest leer)."""
+    cur = pads()
+    lst = [empty_pad() for _ in range(16)]
+    for i, p in changes.items():
+        e = empty_pad()
+        e.update(p)
+        lst[i] = e
+    st, txt = save(lst, cur["rev"])
+    assert st == 200, f"savePads → {st} {txt}"
+    return lst
+
+
+class Restore:
+    """Merkt sich Belegung und Lichtzustand und stellt beides am Ende wieder her."""
+
+    def __enter__(self):
+        d = pads()
+        self.pads = d["pads"]
+        self.status = jget("/api/status")
+        self.cfg = jget("/api/getConfig")
+        return self
+
+    def __exit__(self, *exc):
+        d = pads()
+        if d["pads"] != self.pads:
+            save(self.pads, d["rev"])
+        req("/api/blackout?on=0")
+        req("/api/cue?action=stop")
+        if self.status.get("preset", -1) is not None and self.status.get("preset", -1) >= 0:
+            req(f"/api/loadPreset?id={self.status['preset']}")
+        else:
+            req("/api/setColor?hex=" + urllib.request.quote(self.cfg.get("color", "#ff0000")))
+            req("/api/setEffect?name=" + urllib.request.quote(self.cfg.get("effect", "static")))
+        req("/api/settings?autoShow=" + ("1" if self.cfg.get("autoShow") else "0"))
+        return False
+
+
+def wait_device(timeout=40):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            if req("/api/version")[0] == 200:
+                return
+        except Exception:
+            pass
+        time.sleep(1)
+    raise AssertionError("Controller kommt nicht zurück")
+
+
+# ---------------- Task 1 ----------------
+
+def t_get_empty():
+    d = pads()
+    assert len(d["pads"]) == 16, len(d["pads"])
+    for p in d["pads"]:
+        for k in ("name", "color", "hold", "act", "param", "room"):
+            assert k in p, f"Feld {k} fehlt"
+    assert isinstance(d["rev"], int)
+
+
+PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20}
+
+
+def t_save_roundtrip():
+    with Restore():
+        rev = pads()["rev"]
+        with_pads({0: PARTY})
+        d = pads()
+        assert d["pads"][0] == PARTY, d["pads"][0]
+        assert d["rev"] == rev + 1, (rev, d["rev"])
+
+
+def t_stale_rev_409():
+    with Restore():
+        with_pads({0: PARTY})
+        d = pads()
+        lst = [empty_pad() for _ in range(16)]
+        st, _ = save(lst, d["rev"] - 1)
+        assert st == 409, st
+        assert pads()["pads"][0] == PARTY
+
+
+def t_save_normalizes():
+    with Restore():
+        rev = pads()["rev"]
+        lst = [empty_pad() for _ in range(17)]
+        lst[0].update({"name": "S", "act": "strobe", "hold": False})
+        lst[1].update({"name": "R", "act": "none", "room": 250})
+        lst[2].update({"name": "x" * 40, "act": "effect", "param": "rainbow"})
+        lst[3].update({"name": "C", "act": "cue", "hold": True})
+        lst[4].update({"name": "F", "color": "rot", "act": "blackout"})
+        lst[16].update({"name": "Zuviel", "act": "blackout"})
+        st, txt = save(lst, rev)
+        assert st == 200, (st, txt)
+        d = pads()["pads"]
+        assert len(d) == 16
+        assert d[0]["hold"] is True
+        assert d[1]["room"] == 100
+        assert len(d[2]["name"]) == 16
+        assert d[3]["hold"] is False
+        assert d[4]["color"] == "#4fc3f7"
+
+
+def t_survives_restart():
+    with Restore():
+        with_pads({0: PARTY})
+        time.sleep(7)  # Autosave
+        subprocess.run([os.path.expanduser("~/.platformio/penv/bin/python"),
+                        os.path.expanduser("~/.platformio/packages/tool-esptoolpy/esptool.py"),
+                        "--port", "/dev/ttyUSB0", "read_mac"], check=True, capture_output=True)
+        time.sleep(3)
+        wait_device()
+        req("/api/scheduleOverride?on=1")
+        assert pads()["pads"][0] == PARTY, pads()["pads"][0]
+
+
+TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
+
+
+def main():
+    names = sys.argv[1:] or list(TESTS)
+    failed = 0
+    for n in names:
+        try:
+            TESTS[n]()
+            print(f"PASS {n}")
+        except Skip as e:
+            print(f"SKIP {n}: {e}")
+        except Exception as e:
+            failed += 1
+            print(f"FAIL {n}: {type(e).__name__}: {e}")
+    print(f"{len(names) - failed}/{len(names)} ok")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

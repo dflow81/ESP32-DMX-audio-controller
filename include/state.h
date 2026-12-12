@@ -133,6 +133,7 @@ struct MhPosition {
     String name;
     std::vector<HeadPos> heads;
 };
+#include "pads.h"
 #define MAX_PRESETS      16
 #define PRESET_NAME_MAX  24
 
@@ -337,6 +338,12 @@ struct ControllerState {
     int  netUniverse = 1;       // as shown in QLC+ (Art-Net = universe-1, sACN = universe)
     bool strobeOnFastBass = false;
     int audioThreshold = 45; // Default value
+
+    // Pads (page "Tasten")
+    Pad pads[PAD_COUNT];
+    volatile uint32_t padRev = 0;       // counts saves of the assignment (stale-save protection)
+    int lastRoomSent = -1;              // last room light value sent (-1 = none yet)
+    volatile unsigned long manualFlashUntil = 0; // Flash pad: white while held (keepalive like strobe)
 };
 
 extern ControllerState state;
@@ -385,8 +392,8 @@ struct StateLock {
 void initState();
 void loadDefaultFixtureTypes();
 void updateDMXChannelCount();
-// Config as JSON text, split into the NVS entries (config, presets, cues, chases, wifi)
-#define CONFIG_BLOB_COUNT 5
+// Config as JSON text, split into the NVS entries (config, presets, cues, chases, wifi, pads)
+#define CONFIG_BLOB_COUNT 6
 struct ConfigBlobs {
     String part[CONFIG_BLOB_COUNT];
     uint32_t serial = 0;   // order: an older state never overwrites a newer one

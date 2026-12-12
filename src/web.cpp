@@ -333,6 +333,7 @@ void setupWeb() {
     registerShowRoutes();
     registerFixtureRoutes();
     registerSystemRoutes();
+    registerPadRoutes();
 
     // WebSocket for the live status
     ws.onEvent([](AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type,
@@ -348,6 +349,7 @@ void setupWeb() {
     server.on("/mh", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/moving_head.html", "text/html"); });
     server.on("/monitor", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/monitor.html", "text/html"); });
     server.on("/lauflicht", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/lauflicht.html", "text/html"); });
+    server.on("/pads", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/pads.html", "text/html"); });
 
     setupOTA(); // Update page /update + ArduinoOTA
 

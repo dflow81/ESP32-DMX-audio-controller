@@ -45,6 +45,7 @@ bool adminAuthorized(AsyncWebServerRequest *req);
 void registerShowRoutes();      // web_show.cpp
 void registerFixtureRoutes();   // web_fixtures.cpp
 void registerSystemRoutes();    // web_system.cpp
+void registerPadRoutes();       // web_pads.cpp
 
 // Index-based actions (load/delete preset or position): the browser also sends the name
 // it showed. If another browser changed the list meanwhile, the index may point to a

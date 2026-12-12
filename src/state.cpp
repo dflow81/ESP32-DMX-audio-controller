@@ -14,6 +14,7 @@
 #define NVS_CUES_KEY    "cues"
 #define NVS_CHASES_KEY  "chases"
 #define NVS_WIFI_KEY    "wifi"     // Wi-Fi separately: survives a damaged "config"
+#define NVS_PADS_KEY    "pads"
 #define LEGACY_CONFIG   "/config.json"   // old location, migrated once
 
 ControllerState state;
@@ -307,9 +308,9 @@ void updateDMXChannelCount() {
 // stand still while the flash is busy.
 static void buildConfigDoc(JsonDocument &doc, bool includeWifi);
 
-enum { BLOB_CONFIG, BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI };
+enum { BLOB_CONFIG, BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI, BLOB_PADS };
 static const char *const BLOB_KEYS[CONFIG_BLOB_COUNT] =
-    {NVS_CONFIG_KEY, NVS_PRESETS_KEY, NVS_CUES_KEY, NVS_CHASES_KEY, NVS_WIFI_KEY};
+    {NVS_CONFIG_KEY, NVS_PRESETS_KEY, NVS_CUES_KEY, NVS_CHASES_KEY, NVS_WIFI_KEY, NVS_PADS_KEY};
 
 // Checksum of what is in the NVS per entry (0 = unknown) → unchanged entries are skipped
 static uint32_t storedCrc[CONFIG_BLOB_COUNT] = {0};
@@ -327,6 +328,9 @@ static void splitConfigDoc(JsonDocument &doc, ConfigBlobs &out) {
     serializeJson(doc["presets"], out.part[BLOB_PRESETS]);
     serializeJson(doc["cues"], out.part[BLOB_CUES]);
     serializeJson(doc["chases"], out.part[BLOB_CHASES]);
+    // Backups from before the pads have none → store an empty assignment
+    if (doc["pads"].is<JsonArray>()) serializeJson(doc["pads"], out.part[BLOB_PADS]);
+    else out.part[BLOB_PADS] = "[]";
     JsonDocument wifi;
     wifi["ssid"] = doc["wifi_ssid"] | "";
     wifi["pass"] = doc["wifi_pass"] | "";
@@ -334,6 +338,7 @@ static void splitConfigDoc(JsonDocument &doc, ConfigBlobs &out) {
     doc.remove("presets");
     doc.remove("cues");
     doc.remove("chases");
+    doc.remove("pads");
     // Wi-Fi stays in "config" too, so that older firmware still finds it
     serializeJson(doc, out.part[BLOB_CONFIG]);
     out.serial = ++lastSerial;
@@ -362,7 +367,7 @@ bool writeConfigBlobs(const ConfigBlobs &b) {
     bool ok = true;
     int written = 0;
     // "config" last: if the flash fails in between, the old config still matches
-    static const int order[CONFIG_BLOB_COUNT] = {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI, BLOB_CONFIG};
+    static const int order[CONFIG_BLOB_COUNT] = {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI, BLOB_PADS, BLOB_CONFIG};
     for (int i : order) {
         const String &s = b.part[i];
         uint32_t crc = blobCrc(s);
@@ -610,6 +615,9 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
     }
     doc["cueLoop"] = state.cueLoop;
 
+    // Pads (own NVS entry, in the backup as "pads")
+    padsToJson(doc["pads"].to<JsonArray>());
+
     // Microphone calibration
     JsonObject cal = doc["calibration"].to<JsonObject>();
     cal["done"]      = state.calibrated;
@@ -694,7 +702,7 @@ static ConfigRead readConfigFromNVS(JsonDocument &doc) {
 
     // Presets, cue list and chases are stored in their own entries (older versions: in "config").
     // Also read when "config" is damaged – they are independent of it.
-    for (int idx : {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES}) {
+    for (int idx : {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_PADS}) {
         if (result == CONFIG_NONE) break;
         if (doc[BLOB_KEYS[idx]].is<JsonArray>()) continue;
         JsonDocument part;
@@ -924,6 +932,9 @@ void loadConfig() {
         state.cues.push_back(c);
     }
     state.cueLoop = doc["cueLoop"] | true;
+
+    // Pads
+    padsFromJson(doc["pads"].as<JsonArrayConst>());
 
     // Microphone calibration
     JsonObject cal = doc["calibration"].as<JsonObject>();
