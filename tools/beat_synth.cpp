@@ -297,6 +297,12 @@ Signal synth(const char *name) {
         return finish(y, 0);
     }
     // --- from the final review: cases real music has ---
+    if (n == "brown_noise") {   // low rumble (traffic, fan, bass from next door) without music
+        y.ensure(20000);
+        float b = 0;
+        for (auto &v : y.s) { b = b * 0.995f + rnd() * 400; v += b; }
+        return finish(y, 0);
+    }
     if (n == "discofox_stop") {   // discofox: kick 4/4, one stop bar before the refrain → no drop
         double p = 60000.0 / 128;
         for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 128, 0.6f, true);
@@ -350,6 +356,6 @@ const std::vector<const char *> &synthNames() {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
         "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
-        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break"};
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise"};
     return names;
 }

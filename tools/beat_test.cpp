@@ -82,18 +82,19 @@ static Gates calibrate() {
     return g;
 }
 
-static Run analyse(const Signal &sig) {
+// timeOffset: the device clock at the start (millis() wraps after 49.7 days)
+static Run analyse(const Signal &sig, uint32_t timeOffset = 0) {
     Gates g = calibrate();
     BeatTracker bt;
     Run r;
     steps(sig, [&](const float *mag, uint32_t now, double k, double s, double h) {
         BeatInput in;
-        in.mag = mag; in.nowMs = now;
+        in.mag = mag; in.nowMs = now + timeOffset;
         in.kickRaw = k; in.snareRaw = s; in.hihatRaw = h;
         in.kickGate = g.k; in.snareGate = g.s; in.hihatGate = g.h;
         BeatOutput o = bt.process(in);
         if (o.kick) r.kicks.push_back({(double)now, o.strength, o.bpm, o.tempoSure});
-        if (o.beat) r.beats.push_back({(double)o.beatMs, o.strength, o.bpm, o.tempoSure});
+        if (o.beat) r.beats.push_back({(double)(uint32_t)(o.beatMs - timeOffset), o.strength, o.bpm, o.tempoSure});
         if (o.drop) r.drops.push_back({(double)now, o.strength, o.bpm, o.tempoSure});
         r.steps.push_back({(double)now, o.strength, o.bpm, o.tempoSure});
     });
@@ -249,6 +250,14 @@ static void noise_beats() {
     printf("  noise_only           beats %d sure %d\n", (int)r.beats.size(), sure);
     CHECK(r.beats.size() <= 2, "beats %d", (int)r.beats.size());
     CHECK(!sure, "tempo sure on noise");
+    // Low rumble above the gate (gate measured in a quiet room): a few kicks may slip through,
+    // but no running beat and no tempo display
+    r = analyse(synth("brown_noise"));
+    int bpmSteps = 0;   // a chance run of 4 precise intervals may show a tempo briefly
+    for (auto &st : r.steps) bpmSteps += st.bpm > 0;
+    printf("  brown_noise          kicks %d beats %d tempo shown %.1f s\n", (int)r.kicks.size(), (int)r.beats.size(), bpmSteps * 0.01161);
+    CHECK(r.beats.size() <= 5, "rumble beats %d", (int)r.beats.size());
+    CHECK(bpmSteps * 0.01161 <= 1.0, "rumble tempo shown %.1f s", bpmSteps * 0.01161);
 }
 
 static void latency() {
@@ -335,6 +344,15 @@ static void quieter() {
     CHECK(m.recall() >= 0.95, "volume_50 kick recall %.3f", m.recall());
 }
 
+// millis() wraps during the music: beats go on unchanged
+static void clock_wrap() {
+    Signal sig = synth("edm_128");
+    Run r = analyse(sig, 0xFFFFFFFFu - 20000);   // wraps 20 s into the song
+    Match m = beatMatch(sig, r);
+    printf("  edm_128 over wrap     recall %.3f precision %.3f\n", m.recall(), m.precision());
+    CHECK(m.recall() >= 0.97 && m.precision() >= 0.97, "wrap %.3f/%.3f", m.recall(), m.precision());
+}
+
 static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
     analyse(synth(n));
@@ -356,6 +374,7 @@ static Test tests[] = {
     {"reacquire", reacquire},
     {"no_false_drops", no_false_drops},
     {"quieter", quieter},
+    {"clock_wrap", clock_wrap},
     {"debug_kicks", debug_kicks},   // only when named
     {"debug_run", debug_run},
 };

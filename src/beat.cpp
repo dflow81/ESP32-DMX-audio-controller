@@ -84,6 +84,7 @@ struct BeatTracker::Impl {
     // --- tempo from kick intervals (until the rhythm tempo is sure) ---
     float kickBpm;
     int oddIntervals;
+    int kickRhythm;              // consecutive kick intervals that fit the kick tempo
     float kickIv[4];             // last kick intervals (ms), for the fast tempo switch
     int kickIvPos;
     double kickRunP;             // beat period of the last regular kick run (0 = none) …
@@ -127,11 +128,16 @@ struct BeatTracker::Impl {
     uint32_t lastDropMs;
     bool anyDrop;
 
+    // --- time base ---
+    uint32_t epoch;              // device time of the first step after the reset
+    bool haveEpoch;
+
     // --- stop rules ---
     uint32_t silentSince;
     bool silent;
 
     void reset() {
+        haveEpoch = false;
         memset(prevLog, 0, sizeof(prevLog));
         havePrev = false;
         memset(onset, 0, sizeof(onset));
@@ -151,6 +157,7 @@ struct BeatTracker::Impl {
         kicksSeen = 0;
         kickBpm = 0;
         oddIntervals = 0;
+        kickRhythm = 0;
         for (float &v : kickIv) v = 0;
         kickIvPos = 0;
         kickRunP = 0;
@@ -300,7 +307,7 @@ struct BeatTracker::Impl {
     //  - at least half as strong as the recent kicks (off-beat bass notes are weaker)
     //  - concentrated in the kick band (noise is flat across the spectrum)
     //  - above the noise gate, and KICK_GAP_MS after the previous kick
-    bool detectKick(const BeatInput &in) {
+    bool detectKick(const BeatInput &in, uint32_t now) {
         memmove(k + 1, k, (KHIST - 1) * sizeof(double));
         k[0] = in.kickRaw;
         double before = k[1];
@@ -309,21 +316,21 @@ struct BeatTracker::Impl {
         bool rises = k[0] > before * 3.0 && k[0] > kAvg * 1.8 && k[0] > in.kickGate;
         bool strongEnough = kickPeakAvg == 0 || k[0] > kickPeakAvg * 0.65;
         bool shape = perBinKick > perBinSnare * 6.0;
-        bool gapOk = !anyKick || in.nowMs - lastKickMs >= KICK_GAP_MS;
+        bool gapOk = !anyKick || now - lastKickMs >= KICK_GAP_MS;
         kAvg += (k[0] - kAvg) / 86.0;   // ~1 s
         // No kick for a while (music got quieter, breakdown): forget the kick level quickly
         // (−6 dB in ~0.8 s), so quieter kicks count again; regular kicks (even on 1+3) keep it
-        if (anyKick && in.nowMs - lastKickMs > 1200) kickPeakAvg *= 0.99;
+        if (anyKick && now - lastKickMs > 1200) kickPeakAvg *= 0.99;
         // Strength of the kick that started in the last steps: its peak
         if (inKick) {
             if (k[0] > curPeak) curPeak = k[0];
-            if (in.nowMs - lastKickMs > 80) {   // peak is over → learn it
+            if (now - lastKickMs > 80) {   // peak is over → learn it
                 kickPeakAvg = kickPeakAvg == 0 ? curPeak : kickPeakAvg * 0.85 + curPeak * 0.15;
                 inKick = false;
             }
         }
         if (rises && strongEnough && shape && gapOk) {
-            lastKickMs = in.nowMs;
+            lastKickMs = now;
             anyKick = true;
             inKick = true;
             curPeak = k[0];
@@ -339,7 +346,7 @@ struct BeatTracker::Impl {
         float diff = now - prevKick;
         if (diff <= 270 || diff >= 2000) return;
         if (kickBpm < 60) {
-            if (diff < 1333) kickBpm = 60000.0f / diff;
+            if (diff < 1333) { kickBpm = 60000.0f / diff; kickRhythm = 1; }
             oddIntervals = 0;
             return;
         }
@@ -349,9 +356,14 @@ struct BeatTracker::Impl {
         if (beats > 0) {
             kickBpm = kickBpm * 0.8f + (60000.0f * beats / diff) * 0.2f;
             oddIntervals = 0;
-        } else if (++oddIntervals >= 4 && diff < 1333) {
-            kickBpm = 60000.0f / diff;
-            oddIntervals = 0;
+            // a real rhythm is precise (±6 %); random rumble only fits the loose window by chance
+            if (fabsf(r - beats) < 0.06f * beats) kickRhythm++; else kickRhythm = 0;
+        } else {
+            kickRhythm = 0;
+            if (++oddIntervals >= 4 && diff < 1333) {
+                kickBpm = 60000.0f / diff;
+                oddIntervals = 0;
+            }
         }
     }
 
@@ -609,7 +621,15 @@ void BeatTracker::reset() { d->reset(); }
 BeatOutput BeatTracker::process(const BeatInput &in) {
     BeatOutput out;
     Impl &s = *d;
-    uint32_t now = in.nowMs;
+    // Internal time counts from the first step after a reset: millis() may wrap (49.7 days),
+    // the tracker's times (doubles) must not
+    if (!s.haveEpoch) { s.epoch = in.nowMs; s.haveEpoch = true; }
+    if (in.nowMs - s.epoch > 0x7FFFFFFFu) {   // ~24 days without a stop: start over
+        s.reset();
+        s.epoch = in.nowMs;
+        s.haveEpoch = true;
+    }
+    uint32_t now = in.nowMs - s.epoch;
 
     // Onset curve + peaks
     float o = s.onsetStrength(in.mag);
@@ -628,7 +648,7 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     // Kicks
     uint32_t prevKick = s.lastKickMs;
     bool hadPrev = s.anyKick;
-    out.kick = s.detectKick(in);
+    out.kick = s.detectKick(in, now);
     if (out.kick) {
         s.kicksSeen++;
         s.kickTempo(now, prevKick, hadPrev);
@@ -651,13 +671,15 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     s.estimateTempo(now);
 
     if (!s.sure) {
-        // Before the rhythm tempo is sure: every kick is a beat (no extra latency)
-        if (out.kick) {
+        // Before the rhythm tempo is sure: kicks are beats (no extra latency) – the first one
+        // after a pause right away, then only while their intervals fit (rumble is irregular)
+        bool firstKick = !hadPrev || now - prevKick > 2000;
+        if (out.kick && (firstKick || s.kickRhythm >= 3)) {
             out.beat = true;
-            out.beatMs = now;
+            out.beatMs = in.nowMs;
             s.lastBeatOut = now;
         }
-        out.bpm = s.kickBpm;
+        out.bpm = s.kickRhythm >= 4 ? s.kickBpm : 0;   // tempo display only for a real rhythm
         out.strength = 1;
         return out;
     }
@@ -671,7 +693,7 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     s.checkGroove(now);
     if (now >= s.nextBeat - BEAT_LEAD_MS) {
         out.beat = true;
-        out.beatMs = (uint32_t)lround(s.nextBeat - BEAT_LEAD_MS);
+        out.beatMs = (uint32_t)(int32_t)lround(s.nextBeat - BEAT_LEAD_MS) + s.epoch;
         DBG("B %6u true %.0f str %.2f\n", now, s.nextBeat, s.strength);
         s.lastBeatOut = s.nextBeat;
         s.pendingBeat = s.nextBeat;
