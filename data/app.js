@@ -21,6 +21,7 @@
     // --- Navigation ---
     const PAGES = [
         ["home",    "/",          "Live"],
+        ["pads",    "/pads",      "Tasten"],
         ["dmx",     "/dmxconfig", "Lampen"],
         ["mh",      "/mh",        "Moving Head"],
         ["chase",   "/lauflicht", "Lauflicht"],

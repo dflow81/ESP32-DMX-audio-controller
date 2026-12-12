@@ -384,6 +384,33 @@
             "Sets individual DMX channels by hand – handy for trying out a new lamp before its type exists. The values override the effects and end 2 minutes after the last change or with “Reset all”.",
 
         // --- Chases ---
+        // --- Pads page ---
+        "Tasten": "Pads",
+        "Ein Tipper für Licht und Raumlicht. Halte-Tasten (⏺) wirken nur, solange du drückst.":
+            "One tap for the lights and the room light. Hold pads (⏺) only act while you press them.",
+        "Licht wird gerade von außen gesteuert (Sync/PC) – Tasten schalten nur das Raumlicht.":
+            "The lights are currently controlled from outside (sync/PC) – pads only switch the room light.",
+        "Licht wird gerade von außen gesteuert (Sync/PC) – nur das Raumlicht wurde geschaltet":
+            "The lights are currently controlled from outside (sync/PC) – only the room light was switched",
+        "Raumlicht:": "Room light:", "Raumlicht": "Room light", "noch nichts gesendet": "nothing sent yet",
+        "zuletzt": "last", "zuletzt Aus": "last off",
+        "MQTT verbunden": "MQTT connected", "MQTT nicht verbunden": "MQTT not connected",
+        "Taste antippen, um sie zu belegen.": "Tap a pad to set it up.", "Taste": "Pad",
+        "Farbe": "Color", "Licht-Aktion": "Light action", "keine": "none", "Effekt": "Effect",
+        "Blackout": "Blackout", "Blitz (weiß)": "Flash (white)", "Auto-Show an/aus": "Auto show on/off",
+        "Lichtfarbe": "Light color", "Verhalten": "Behavior", "Einrasten": "Latch", "Halten": "Hold",
+        "nicht ändern": "don't change", "Aus": "Off", "dimmen auf …": "dim to …", "Helligkeit": "Brightness",
+        "Taste leeren": "Clear pad", "Schließen": "Close", "(fehlt)": "(missing)",
+        "Raumlicht in Home Assistant einrichten": "Set up the room light in Home Assistant",
+        "Der Controller sendet beim Drücken einer Taste mit Raumlicht-Wert per MQTT {\"brightness\": N} (0 = Aus). Diese Automation in Home Assistant einfügen (Einstellungen → Automationen → Neue Automation → ⋮ → In YAML bearbeiten) und light.wohnzimmer durch die eigenen Lampen ersetzen. Belegte Einrast-Tasten erscheinen in Home Assistant außerdem als Knöpfe.":
+            "When a pad with a room light value is pressed, the controller sends {\"brightness\": N} via MQTT (0 = off). Paste this automation into Home Assistant (Settings → Automations → New automation → ⋮ → Edit in YAML) and replace light.wohnzimmer with your own lamps. Latched pads that are set up also appear in Home Assistant as buttons.",
+        "Die Tasten wurden inzwischen geändert – bitte neu laden": "The pads were changed in the meantime – please reload",
+        "Die Tasten wurden inzwischen auf einem anderen Gerät geändert. Neu laden? (Deine Eingaben für diese Taste gehen verloren)":
+            "The pads were changed on another device in the meantime. Reload? (Your input for this pad is lost)",
+        "Diese Taste ist frei oder eine Halte-Taste": "This pad is free or a hold pad",
+        "Diese Taste ist frei oder keine Halte-Taste": "This pad is free or not a hold pad",
+        "Die Cue-Liste ist leer": "The cue list is empty", "Ungültige Taste": "Invalid pad",
+
         "Lauflicht-Editor": "Chase editor", "Eigene Lauflichter": "Own chases", "Name, z. B. Polizei": "Name, e.g. police",
         "Lampen": "Lamps", "Schritte": "Steps", "weich überblenden": "smooth crossfade", "Pinsel:": "Brush:",
         "Zeile = Schritt, Spalte = Lampe. Tippen oder darüberwischen malt mit dem Pinsel. Gibt es mehr Lampen als Spalten, wiederholt sich das Muster. Tempo: Speed-Regler bzw. „Im Takt“.":
@@ -463,6 +490,7 @@
         [/^Nebelkanal (\d+) liegt in (.*)$/, "Fog channel $1 lies inside $2"],
         [/^Name „(.*)“ kommt mehrfach vor – .*$/, 'Name "$1" is used more than once – moving head settings are matched by name'],
         [/^Kanal (\d+): frei$/, "Channel $1: free"],
+        [/^Preset „(.*)“ fehlt$/, 'Preset "$1" is missing'],
         [/^Backup fehlgeschlagen \((\d+)\)$/, "Backup failed ($1)"],
         [/^Verbunden mit (.*) \(Kanal (\d+), (.*)\) – Signal (-?\d+) dBm \((gut|mittel|schwach)\)$/,
          (m, s, c, b, r, q) => `Connected to ${s} (channel ${c}, ${b}) – signal ${r} dBm (${{gut: "good", mittel: "fair", schwach: "weak"}[q]})`],

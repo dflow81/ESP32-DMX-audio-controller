@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tasten</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js"></script>
+    <script src="/i18n.js"></script>
+    <style>
+        .pad-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 640px; margin: 0 auto; }
+        .pad {
+            --c: #4fc3f7;
+            aspect-ratio: 1; padding: 6px; border-radius: 12px; min-width: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+            background: var(--surface-2); border: 2px solid var(--c); color: var(--text);
+            touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+            position: relative; overflow: hidden;
+        }
+        .pad:hover { background: #2b303a; }
+        [hidden] { display: none !important; }
+        .pad .pn { font-size: clamp(12px, 3.6vw, 20px); font-weight: 700; line-height: 1.15; overflow-wrap: break-word; hyphens: auto;
+                   text-align: center; max-height: 3.5em; overflow: hidden; }
+        .pad .ps { font-size: 12px; color: var(--muted); min-height: 1em; }
+        .pad.lit { background: var(--c); color: #000; box-shadow: 0 0 14px var(--c); }
+        .pad.lit .ps { color: rgba(0,0,0,.65); }
+        .pad.free { border-style: dashed; border-color: var(--border); color: var(--muted); }
+        .pad.free:not(.edit) { cursor: default; background: transparent; }
+        .pad.sel { outline: 3px solid #fff; outline-offset: 2px; }
+        .pad-foot { text-align: center; font-size: 13px; color: var(--muted); margin-top: 12px; }
+        .pad-foot .bad { color: var(--warn); }
+        .lock-hint { color: var(--warn); font-size: 13px; text-align: center; margin-top: 8px; }
+        #padEditor .form-row .field.wide { flex: 2 1 220px; }
+        #padEditor input[type=color] { width: 100%; height: 38px; padding: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+        .room-row { display: flex; gap: 10px; align-items: center; }
+        .room-row input[type=range] { flex: 1; }
+        pre.yaml { background: #000; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<nav class="nav" data-page="pads"></nav>
+
+<div class="container">
+    <div class="page-head">
+        <h1>Tasten</h1>
+        <p>Ein Tipper für Licht und Raumlicht. Halte-Tasten (⏺) wirken nur, solange du drückst.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h2>Tasten</h2>
+            <span class="spacer"></span>
+            <button id="editBtn" class="btn-small" style="margin-top:0;" aria-pressed="false">Bearbeiten</button>
+        </div>
+        <div id="padGrid" class="pad-grid"></div>
+        <div id="lockHint" class="lock-hint" hidden>Licht wird gerade von außen gesteuert (Sync/PC) – Tasten schalten nur das Raumlicht.</div>
+        <div class="pad-foot">
+            <span>Raumlicht:</span> <span id="roomVal">–</span> · <span id="mqttVal">MQTT nicht verbunden</span>
+        </div>
+        <div id="editHint" class="hint" hidden>Taste antippen, um sie zu belegen.</div>
+    </div>
+
+    <div class="card" id="padEditor" hidden>
+        <div class="card-head"><h2 id="edTitle">Taste</h2></div>
+        <div class="form-row">
+            <label class="field wide">Name<input type="text" id="edName" maxlength="16" data-noi18n></label>
+            <label class="field narrow">Farbe<input type="color" id="edColor"></label>
+        </div>
+        <div class="form-row">
+            <label class="field">Licht-Aktion
+                <select id="edAct">
+                    <option value="none">keine</option>
+                    <option value="preset">Preset</option>
+                    <option value="effect">Effekt</option>
+                    <option value="color">Farbe</option>
+                    <option value="strobe">Strobe</option>
+                    <option value="blackout">Blackout</option>
+                    <option value="flash">Blitz (weiß)</option>
+                    <option value="cue">Cue-Liste</option>
+                    <option value="autoshow">Auto-Show an/aus</option>
+                </select>
+            </label>
+            <label class="field" id="edPresetF">Preset<select id="edPreset" data-noi18n></select></label>
+            <label class="field" id="edEffectF">Effekt<select id="edEffect"></select></label>
+            <label class="field narrow" id="edParamColorF">Lichtfarbe<input type="color" id="edParamColor"></label>
+            <label class="field">Verhalten
+                <select id="edHold">
+                    <option value="0">Einrasten</option>
+                    <option value="1">Halten</option>
+                </select>
+            </label>
+        </div>
+        <div class="form-row">
+            <label class="field">Raumlicht
+                <select id="edRoomMode">
+                    <option value="keep">nicht ändern</option>
+                    <option value="off">Aus</option>
+                    <option value="dim">dimmen auf …</option>
+                </select>
+            </label>
+            <div class="field wide" id="edRoomDimF">Helligkeit
+                <div class="room-row"><input type="range" id="edRoom" min="1" max="100" value="50"><span id="edRoomVal">50 %</span></div>
+            </div>
+        </div>
+        <div class="btn-row">
+            <button class="btn-primary" id="edApply">Übernehmen</button>
+            <button class="btn-danger" id="edClear">Taste leeren</button>
+            <button id="edClose">Schließen</button>
+        </div>
+    </div>
+
+    <details class="card fold">
+        <summary>Raumlicht in Home Assistant einrichten</summary>
+        <p class="hint">Der Controller sendet beim Drücken einer Taste mit Raumlicht-Wert per MQTT
+            {"brightness": N} (0 = Aus). Diese Automation in Home Assistant einfügen
+            (Einstellungen → Automationen → Neue Automation → ⋮ → In YAML bearbeiten) und
+            light.wohnzimmer durch die eigenen Lampen ersetzen. Belegte Einrast-Tasten erscheinen
+            in Home Assistant außerdem als Knöpfe.</p>
+        <pre class="yaml" id="haYaml" data-noi18n></pre>
+    </details>
+</div>
+
+<script>
+"use strict";
+const BASE_EFFECTS = ["static", "fade", "rainbow", "chase", "bounce", "dualwave", "pulse", "sparkle", "strobe",
+    "fire", "candle", "aurora", "ocean", "sunset", "fullstrobe", "randomstrobe",
+    "dimmerwave", "dimmerchase", "dimmerbounce", "disco", "disco2", "lightorgan", "pump", "snareflash", "basswave"];
+const LABELS = { lightorgan: "light organ", snareflash: "snare flash", basswave: "bass wave" };
+const FIXED_HOLD = { strobe: true, flash: true, cue: false, autoshow: false };
+const label = e => (LABELS[e] || e).replace(/(^|\s)(\p{L})/gu, (m, sp, c) => sp + c.toUpperCase());
+const $ = id => document.getElementById(id);
+
+let data = null;          // last answer of /api/pads
+let editing = false, sel = -1;
+let presetNames = [], effectList = BASE_EFFECTS.slice();
+let holdIdx = -1, holdTimer = null;
+let busy = false;
+const btns = [];
+
+const used = p => p.act !== "none" || p.room >= 0;
+const roomText = r => r < 0 ? "" : r === 0 ? t("Aus") : r + " %";
+
+// --- Grid (built once, then only updated: a held button must not be replaced) ---
+function buildGrid() {
+    const grid = $("padGrid");
+    for (let i = 0; i < 16; i++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pad free";
+        b.innerHTML = '<span class="pn" data-noi18n></span><span class="ps"></span>';
+        b.addEventListener("pointerdown", e => onDown(e, i));
+        b.addEventListener("pointerup", e => onUp(e, i));
+        ["pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, () => holdStop(i)));
+        b.addEventListener("contextmenu", e => e.preventDefault());
+        grid.appendChild(b);
+        btns.push(b);
+    }
+    window.addEventListener("blur", () => holdStop(holdIdx));
+    document.addEventListener("visibilitychange", () => { if (document.hidden) holdStop(holdIdx); });
+}
+
+function render() {
+    if (!data) return;
+    data.pads.forEach((p, i) => {
+        const b = btns[i];
+        const free = !used(p);
+        b.classList.toggle("free", free);
+        b.classList.toggle("edit", editing);
+        b.classList.toggle("lit", !free && !!data.lit[i]);
+        b.classList.toggle("sel", editing && sel === i);
+        b.style.setProperty("--c", p.color);
+        let name = p.name;
+        if (!name && !free) name = String(i + 1);
+        if (free) name = editing ? "+" : "";
+        b.querySelector(".pn").textContent = name;
+        let sub = roomText(p.room);
+        if (p.hold) sub = "⏺" + (sub ? " " + sub : "");
+        if (p.act === "preset" && presetNames.length && !presetNames.includes(p.param)) sub = "⚠ " + sub;
+        b.querySelector(".ps").textContent = sub;
+        b.setAttribute("aria-pressed", data.lit[i] ? "true" : "false");
+    });
+    $("roomVal").textContent = data.room < 0 ? t("noch nichts gesendet") : (data.room === 0 ? t("zuletzt Aus") : t("zuletzt") + " " + data.room + " %");
+    const m = $("mqttVal");
+    m.textContent = t(data.mqtt ? "MQTT verbunden" : "MQTT nicht verbunden");
+    m.className = data.mqtt ? "" : "bad";
+    $("lockHint").hidden = !data.locked;
+}
+
+function refresh() {
+    if (busy) return Promise.resolve();
+    busy = true;
+    return fetch("/api/pads", { cache: "no-store" }).then(r => r.json()).then(d => {
+        data = d;
+        render();
+    }).catch(() => {}).finally(() => busy = false);
+}
+
+// --- Pressing ---
+function send(i, a) {
+    return fetch(`/api/pad?n=${i + 1}&a=${a}`).then(async r => {
+        if (!r.ok && a !== "keep" && a !== "up") toast(await r.text() || "Der Controller hat die Aktion abgelehnt.", true);
+    }).catch(() => { if (a !== "keep") toast("Keine Verbindung zum Controller.", true); });
+}
+
+function onDown(e, i) {
+    if (!data) return;
+    const p = data.pads[i];
+    if (editing) { e.preventDefault(); openEditor(i); return; }
+    if (!used(p) || !p.hold) return;
+    e.preventDefault();
+    holdStop(holdIdx);
+    holdIdx = i;
+    btns[i].classList.add("lit");
+    send(i, "down");
+    holdTimer = setInterval(() => send(i, "keep"), 250);
+}
+
+function onUp(e, i) {
+    if (!data || editing) return;
+    const p = data.pads[i];
+    if (p.hold) { holdStop(i); return; }
+    if (!used(p)) return;
+    send(i, "press").then(refresh);
+}
+
+function holdStop(i) {
+    if (i < 0 || i !== holdIdx) return;
+    clearInterval(holdTimer);
+    holdTimer = null;
+    holdIdx = -1;
+    send(i, "up").then(refresh);
+}
+
+// --- Editing ---
+function setEditing(on) {
+    editing = on;
+    $("editBtn").textContent = t(on ? "Fertig" : "Bearbeiten");
+    $("editBtn").setAttribute("aria-pressed", on ? "true" : "false");
+    $("editHint").hidden = !on;
+    if (!on) { sel = -1; $("padEditor").hidden = true; }
+    render();
+}
+
+function fillSelect(selEl, values, current, text) {
+    selEl.innerHTML = "";
+    values.forEach(v => selEl.appendChild(new Option(text ? text(v) : v, v)));
+    if (current && !values.includes(current)) selEl.appendChild(new Option(current + " " + t("(fehlt)"), current));
+    if (current) selEl.value = current;
+}
+
+function updateEditorFields() {
+    const act = $("edAct").value;
+    $("edPresetF").hidden = act !== "preset";
+    $("edEffectF").hidden = act !== "effect";
+    $("edParamColorF").hidden = act !== "color";
+    const fixed = FIXED_HOLD[act];
+    $("edHold").disabled = fixed !== undefined;
+    if (fixed !== undefined) $("edHold").value = fixed ? "1" : "0";
+    $("edRoomDimF").hidden = $("edRoomMode").value !== "dim";
+    $("edRoomVal").textContent = $("edRoom").value + " %";
+}
+
+function openEditor(i) {
+    sel = i;
+    const p = data.pads[i];
+    $("edTitle").textContent = t("Taste") + " " + (i + 1);
+    $("edName").value = p.name;
+    $("edColor").value = p.color;
+    $("edAct").value = p.act;
+    fillSelect($("edPreset"), presetNames, p.act === "preset" ? p.param : "");
+    fillSelect($("edEffect"), effectList, p.act === "effect" ? p.param : "static", label);
+    $("edParamColor").value = p.act === "color" ? p.param : "#ffffff";
+    $("edHold").value = p.hold ? "1" : "0";
+    $("edRoomMode").value = p.room < 0 ? "keep" : p.room === 0 ? "off" : "dim";
+    $("edRoom").value = p.room > 0 ? p.room : 50;
+    updateEditorFields();
+    $("padEditor").hidden = false;
+    render();
+    $("padEditor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function editorPad() {
+    const act = $("edAct").value;
+    const mode = $("edRoomMode").value;
+    return {
+        name: $("edName").value.trim(),
+        color: $("edColor").value,
+        hold: $("edHold").value === "1",
+        act,
+        param: act === "preset" ? $("edPreset").value : act === "effect" ? $("edEffect").value
+             : act === "color" ? $("edParamColor").value : "",
+        room: mode === "keep" ? -1 : mode === "off" ? 0 : parseInt($("edRoom").value, 10),
+    };
+}
+
+async function savePad(pad) {
+    const list = data.pads.map((p, i) => i === sel ? pad : p);
+    const r = await fetch("/api/savePads", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pads: list, rev: data.rev }),
+    }).catch(() => null);
+    if (!r) { toast("Keine Verbindung zum Controller.", true); return; }
+    if (r.status === 409) {
+        if (confirm(t("Die Tasten wurden inzwischen auf einem anderen Gerät geändert. Neu laden? (Deine Eingaben für diese Taste gehen verloren)"))) {
+            await refresh();
+            openEditor(sel);
+        }
+        return;
+    }
+    if (!r.ok) { toast("Der Controller hat die Aktion abgelehnt.", true); return; }
+    toast("Gespeichert");
+    await refresh();
+}
+
+// --- Lists (presets, effects) and HA hint ---
+function loadLists() {
+    fetch("/api/presets").then(r => r.json()).then(list => { presetNames = list.map(p => p.name); render(); }).catch(() => {});
+    fetch("/api/getConfig").then(r => r.json()).then(c => {
+        effectList = BASE_EFFECTS.slice();
+        (c.userChases || []).forEach((n, i) => { if (n) { effectList.push("user" + (i + 1)); LABELS["user" + (i + 1)] = "★ " + n; } });
+        const topic = (c.mqttCfg && c.mqttCfg.topic) || "dmxcontroller";
+        $("haYaml").textContent =
+`alias: Raumlicht vom DMX-Controller
+mode: restart
+trigger:
+  - platform: mqtt
+    topic: ${topic}/room
+action:
+  - if: "{{ trigger.payload_json.brightness | int == 0 }}"
+    then:
+      - service: light.turn_off
+        target: { entity_id: light.wohnzimmer }
+        data: { transition: 2 }
+    else:
+      - service: light.turn_on
+        target: { entity_id: light.wohnzimmer }
+        data:
+          brightness_pct: "{{ trigger.payload_json.brightness | int }}"
+          transition: 2`;
+    }).catch(() => {});
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+    buildGrid();
+    $("editBtn").onclick = () => setEditing(!editing);
+    ["edAct", "edRoomMode", "edRoom"].forEach(id => $(id).addEventListener("input", updateEditorFields));
+    $("edApply").onclick = () => savePad(editorPad());
+    $("edClear").onclick = () => savePad({ name: "", color: "#4fc3f7", hold: false, act: "none", param: "", room: -1 });
+    $("edClose").onclick = () => { sel = -1; $("padEditor").hidden = true; render(); };
+    loadLists();
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 1000);
+    watchRev(loadLists);
+});
+</script>
+</body>
+</html>
