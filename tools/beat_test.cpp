@@ -275,6 +275,26 @@ static void debug_kicks() {
     });
 }
 
+// ---------------- Task 4: drops ----------------
+static void drops() {
+    for (const char *n : {"edm_breakdown_drop", "edm_long_breakdown", "edm_140", "techno_double_break"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        double want = sig.truth.dropsMs.empty() ? -1 : sig.truth.dropsMs[0];
+        printf("  %-20s drops %d", n, (int)r.drops.size());
+        for (auto &d : r.drops) printf("  at %.0f (want %.0f)", d.ms, want);
+        printf("\n");
+        CHECK(r.drops.size() == 1, "%s drops %d", n, (int)r.drops.size());
+        if (r.drops.size() == 1) CHECK(fabs(r.drops[0].ms - want) <= 500, "%s drop at %.0f want %.0f", n, r.drops[0].ms, want);
+    }
+    for (const char *n : {"schlager_refrain", "rock_fill", "pop_90_gaps", "schlager_kick_13", "tempo_change",
+                          "start_from_silence", "noise_only"}) {
+        Run r = analyse(synth(n));
+        printf("  %-20s drops %d\n", n, (int)r.drops.size());
+        CHECK(r.drops.empty(), "%s drops %d", n, (int)r.drops.size());
+    }
+}
+
 static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
     analyse(synth(n));
@@ -292,6 +312,7 @@ static Test tests[] = {
     {"music_stops", music_stops},
     {"noise_beats", noise_beats},
     {"latency", latency},
+    {"drops", drops},
     {"debug_kicks", debug_kicks},   // only when named
     {"debug_run", debug_run},
 };
