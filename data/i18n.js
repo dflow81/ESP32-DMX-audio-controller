@@ -409,7 +409,11 @@
             "The pads were changed on another device in the meantime. Reload? (Your input for this pad is lost)",
         "Diese Taste ist frei oder eine Halte-Taste": "This pad is free or a hold pad",
         "Diese Taste ist frei oder keine Halte-Taste": "This pad is free or not a hold pad",
-        "Die Cue-Liste ist leer": "The cue list is empty", "Ungültige Taste": "Invalid pad",
+        "Die Cue-Liste ist leer": "The cue list is empty",
+        "Diese Taste wurde inzwischen auf einem anderen Gerät geändert. Trotzdem überschreiben?":
+            "This pad was changed on another device in the meantime. Overwrite anyway?",
+        "Licht wird gerade von außen gesteuert (Sync/PC) – Taste nicht ausgeführt":
+            "The lights are currently controlled from outside (sync/PC) – pad not executed", "Ungültige Taste": "Invalid pad",
 
         "Lauflicht-Editor": "Chase editor", "Eigene Lauflichter": "Own chases", "Name, z. B. Polizei": "Name, e.g. police",
         "Lampen": "Lamps", "Schritte": "Steps", "weich überblenden": "smooth crossfade", "Pinsel:": "Brush:",

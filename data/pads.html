@@ -136,6 +136,7 @@ let editing = false, sel = -1;
 let presetNames = [], effectList = BASE_EFFECTS.slice();
 let holdIdx = -1, holdTimer = null;
 let busy = false;
+let openedPad = "";       // the pad as it was when the editor opened (detects edits on another device)
 const btns = [];
 
 const used = p => p.act !== "none" || p.room >= 0;
@@ -264,6 +265,7 @@ function updateEditorFields() {
 function openEditor(i) {
     sel = i;
     const p = data.pads[i];
+    openedPad = JSON.stringify(p);
     $("edTitle").textContent = t("Taste") + " " + (i + 1);
     $("edName").value = p.name;
     $("edColor").value = p.color;
@@ -295,6 +297,12 @@ function editorPad() {
 }
 
 async function savePad(pad) {
+    // The page refreshes every second, so the rev is nearly always current: compare this pad itself
+    if (JSON.stringify(data.pads[sel]) !== openedPad &&
+        !confirm(t("Diese Taste wurde inzwischen auf einem anderen Gerät geändert. Trotzdem überschreiben?"))) {
+        openEditor(sel);
+        return;
+    }
     const list = data.pads.map((p, i) => i === sel ? pad : p);
     const r = await fetch("/api/savePads", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -311,6 +319,7 @@ async function savePad(pad) {
     if (!r.ok) { toast("Der Controller hat die Aktion abgelehnt.", true); return; }
     toast("Gespeichert");
     await refresh();
+    openedPad = JSON.stringify(data.pads[sel]);
 }
 
 // --- Lists (presets, effects) and HA hint ---

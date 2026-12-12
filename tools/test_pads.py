@@ -95,7 +95,17 @@ class Restore:
         return False
 
 
-def wait_device(timeout=40):
+def restart_device():
+    """Neustart über USB mit esptool. -hupcl: Schließen des Ports zieht die Leitungen nicht,
+    sonst bleibt der ESP32 manchmal im Flash-Modus hängen."""
+    subprocess.run(["stty", "-F", "/dev/ttyUSB0", "-hupcl"], check=True)
+    subprocess.run([os.path.expanduser("~/.platformio/penv/bin/python"),
+                    os.path.expanduser("~/.platformio/packages/tool-esptoolpy/esptool.py"),
+                    "--port", "/dev/ttyUSB0", "--after", "hard_reset", "read_mac"],
+                   check=True, capture_output=True)
+
+
+def wait_device(timeout=90):
     t0 = time.time()
     while time.time() - t0 < timeout:
         try:
@@ -165,13 +175,14 @@ def t_survives_restart():
     with Restore():
         with_pads({0: PARTY})
         time.sleep(7)  # Autosave
-        subprocess.run([os.path.expanduser("~/.platformio/penv/bin/python"),
-                        os.path.expanduser("~/.platformio/packages/tool-esptoolpy/esptool.py"),
-                        "--port", "/dev/ttyUSB0", "read_mac"], check=True, capture_output=True)
+        restart_device()
         time.sleep(3)
         wait_device()
         req("/api/scheduleOverride?on=1")
-        assert pads()["pads"][0] == PARTY, pads()["pads"][0]
+        d = pads()
+        assert d["pads"][0] == PARTY, d["pads"][0]
+        # rev beginnt nach dem Neustart zufällig: eine alte Seite trifft ihn nicht zufällig wieder
+        assert d["rev"] >= 1000, d["rev"]
 
 
 # ---------------- Task 2 ----------------
@@ -422,6 +433,90 @@ def t_pad_wakes_from_standby():
             assert s["standby"] is False and s["effect"] == "rainbow", (s["standby"], s["effect"])
     finally:
         req(f"/api/settings?standbyMin={old}")
+
+
+# ---------------- Kleinigkeiten ----------------
+
+def artnet_frame():
+    pkt = b"Art-Net\x00" + struct.pack("<H", 0x5000) + bytes([0, 14, 0, 0, 0, 0]) + struct.pack(">H", 512) + bytes(512)
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(pkt, (HOST, 6454))
+
+
+def t_locked_message_without_room():
+    try:
+        with Restore():
+            with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow"},
+                       1: {"name": "RbR", "act": "effect", "param": "rainbow", "room": 30}})
+            assert req("/api/settings?netInput=1")[0] == 200
+            time.sleep(0.5)
+            artnet_frame()
+            time.sleep(0.3)
+            assert pads()["locked"] is True
+            st, txt = press(1)
+            assert st == 409 and "nicht ausgeführt" in txt, (st, txt)
+            artnet_frame()
+            st, txt = press(2)
+            assert st == 409 and "nur das Raumlicht" in txt, (st, txt)
+    finally:
+        req("/api/settings?netInput=0")
+
+
+def t_hold_is_not_autosaved():
+    with Restore():
+        with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")      # Änderung, die in 5 s gespeichert wird
+        press(1, "down")
+        t0 = time.time()
+        while time.time() - t0 < 7:
+            time.sleep(0.25)
+            press(1, "keep")
+        restart_device()
+        time.sleep(3)
+        wait_device()
+        req("/api/scheduleOverride?on=1")
+        assert jget("/api/getConfig")["effect"] == "static", jget("/api/getConfig")["effect"]
+
+
+def t_hold_restore_after_preset_delete():
+    def names():
+        return [p["name"] for p in json.loads(req("/api/presets")[1])]
+    try:
+        with Restore():
+            for n in ("zz1", "zz2"):
+                assert req("/api/savePreset?name=" + n)[0] == 200
+            ids = names()
+            assert req(f"/api/loadPreset?id={ids.index('zz2')}")[0] == 200
+            with_pads({0: {"name": "Rb", "hold": True, "act": "effect", "param": "rainbow"}})
+            press(1, "down")
+            assert req(f"/api/deletePreset?id={ids.index('zz1')}&name=zz1")[0] == 200
+            press(1, "up")
+            assert status()["preset"] == names().index("zz2"), (status()["preset"], names())
+    finally:
+        for n in ("zz2", "zz1"):
+            lst = names()
+            if n in lst:
+                req(f"/api/deletePreset?id={lst.index(n)}&name={n}")
+
+
+def dmx_sum():
+    r = urllib.request.Request(BASE + "/api/dmx")
+    r.add_header("X-DMX", "1")
+    with urllib.request.urlopen(r, timeout=5) as resp:
+        return sum(resp.read())
+
+
+def t_flash_release_is_hard():
+    with Restore():
+        with_pads({0: {"name": "Blitz", "act": "flash"}})
+        req("/api/setColor?hex=%23ff0000")
+        time.sleep(1.5)
+        normal = dmx_sum()
+        press(1, "down")
+        time.sleep(0.5)
+        press(1, "up")
+        time.sleep(0.06)       # nächstes Effekt-Bild abwarten (alle ~25 ms); Ausblenden dauert 300 ms
+        early = dmx_sum()
+        assert early <= normal * 1.1 + 10, (early, normal)
 
 
 # ---------------- Task 4 ----------------

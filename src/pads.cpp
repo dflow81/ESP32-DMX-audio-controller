@@ -193,22 +193,33 @@ bool padLit(int n) {
 #define PAD_HOLD_KEEPALIVE_MS 600
 
 static int heldPad = -1;
+static PadAction heldAct = PAD_NONE;   // action of the held pad (the assignment may be saved meanwhile)
 static unsigned long holdUntil = 0;
 // State before the first held pad
 static Preset holdSnap;
 static bool snapBlackout = false;
-static int snapActivePreset = -1;
+static String snapPresetName;     // active preset by name (the list may change during the hold)
 static int snapRoom = -1;
 static bool holdRoomChanged = false;
 
 int padHeld() { return heldPad; }
 
+static String activePresetName() {
+    int ap = state.activePreset;
+    return (ap >= 0 && ap < (int)state.presets.size()) ? state.presets[ap].name : String();
+}
+
 static void releaseHold() {
     if (heldPad < 0) return;
     state.manualStrobeUntil = 0;
     state.manualFlashUntil = 0;
-    applyPresetData(holdSnap, false);
-    state.activePreset = snapActivePreset;
+    // Strobe/flash/blackout/room only changed nothing else → no restore, so the lamps
+    // switch back hard instead of fading out of the white
+    PadAction act = heldAct;
+    if (act == PAD_PRESET || act == PAD_EFFECT || act == PAD_COLOR) {
+        applyPresetData(holdSnap, false);
+        state.activePreset = snapPresetName.length() ? findPreset(snapPresetName) : -1;
+    }
     state.blackout = snapBlackout;
     if (holdRoomChanged && snapRoom >= 0) sendRoom(snapRoom);
     heldPad = -1;
@@ -219,7 +230,7 @@ static void holdRebase(PadAction act) {
     if (heldPad < 0) return;
     if (act == PAD_PRESET || act == PAD_EFFECT || act == PAD_COLOR) {
         holdSnap = capturePreset("");
-        snapActivePreset = state.activePreset;
+        snapPresetName = activePresetName();
     } else if (act == PAD_BLACKOUT) {
         snapBlackout = state.blackout;
     }
@@ -245,9 +256,10 @@ PadResult padHold(int n, PadHoldMode mode) {
         return PAD_OK;
     }
     if (heldPad < 0) {
+        captureSaveBeforeHold();
         holdSnap = capturePreset("");
         snapBlackout = state.blackout;
-        snapActivePreset = state.activePreset;
+        snapPresetName = activePresetName();
         snapRoom = state.lastRoomSent;
         holdRoomChanged = false;
     } else {
@@ -256,6 +268,7 @@ PadResult padHold(int n, PadHoldMode mode) {
         holdRoomChanged = false;
     }
     heldPad = n;
+    heldAct = p.act;
     holdUntil = timerUntil(PAD_HOLD_KEEPALIVE_MS);
 
     if (p.room >= 0) {

@@ -413,6 +413,7 @@ String exportConfigJson();
 // A restart is needed afterwards; until then nothing is saved anymore.
 bool importConfigJson(const char *json, size_t len, String &error);
 bool takeAutoSave(ConfigBlobs &out);        // effect task, holding the StateLock
+void captureSaveBeforeHold();               // pad hold starts (StateLock held): copy a pending save
 void finishAutoSave(const ConfigBlobs &b);  // effect task, after the StateLock
 
 // Restarts the ESP after delayMs (executed in loop() so HTTP responses still go out)

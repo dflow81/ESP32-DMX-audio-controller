@@ -1,6 +1,7 @@
 #include "web.h"
 #include "web_util.h"
 #include "state.h"
+#include "pads.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
@@ -71,8 +72,27 @@ void markStructureChanged() {
 static unsigned long saveRetryAt = 0;
 static uint8_t saveFails = 0;
 
+// A save that was still pending when a pad was pressed and held: copied before the hold
+// (the held look must never end up in the flash)
+static ConfigBlobs heldBlobs;
+static bool heldBlobsReady = false;
+
+void captureSaveBeforeHold() {
+    if (!configDirty && !configSaveNow) return;
+    serializeConfig(heldBlobs);
+    heldBlobsReady = true;
+    configDirty = false;
+    configSaveNow = false;
+}
+
 // Called by the effect task (holding the StateLock): copies the settings when a save is due
 bool takeAutoSave(ConfigBlobs &out) {
+    if (heldBlobsReady && !timerActive(saveRetryAt)) {
+        out = heldBlobs;
+        heldBlobsReady = false;
+        return true;
+    }
+    if (padHeld() >= 0) return false;   // changes during the hold are saved after the release
     if (!configSaveNow && !(configDirty && (millis() - lastChangeTime > 5000))) return false;
     if (timerActive(saveRetryAt)) return false;
     configSaveNow = false;

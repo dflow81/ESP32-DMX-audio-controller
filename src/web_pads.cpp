@@ -38,11 +38,13 @@ void registerPadRoutes() {
         PadResult r;
         String param;
         PadAction act;
+        int room;
         {
             StateLock lock;
             r = hold ? padHold(n, a == "down" ? PAD_DOWN : a == "keep" ? PAD_KEEP : PAD_UP) : padPress(n);
             param = state.pads[n].param;
             act = state.pads[n].act;
+            room = state.pads[n].room;
         }
         switch (r) {
         case PAD_OK:      req->send(200, "text/plain", "OK"); break;
@@ -55,7 +57,9 @@ void registerPadRoutes() {
                                                         : "Preset „" + param + "“ fehlt");
             break;
         case PAD_LOCKED:
-            req->send(409, "text/plain", "Licht wird gerade von außen gesteuert (Sync/PC) – nur das Raumlicht wurde geschaltet");
+            req->send(409, "text/plain", room >= 0
+                ? "Licht wird gerade von außen gesteuert (Sync/PC) – nur das Raumlicht wurde geschaltet"
+                : "Licht wird gerade von außen gesteuert (Sync/PC) – Taste nicht ausgeführt");
             break;
         }
     });

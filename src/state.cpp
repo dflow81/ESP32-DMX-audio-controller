@@ -975,6 +975,9 @@ void initState() {
     if (!stateMutex) stateMutex = xSemaphoreCreateMutex();
     if (!nvsMutex) nvsMutex = xSemaphoreCreateMutex();
     memset(state.dmx, 0, 512);
+    // Pad revision starts at a random value: a page still open from before the restart
+    // cannot match a new revision by chance (→ 409 instead of overwriting)
+    state.padRev = 1000 + esp_random() % 1000000000UL;
     loadConfig();
 }
 
