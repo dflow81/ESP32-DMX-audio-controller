@@ -100,7 +100,9 @@ Ein Tipp schaltet um (mit weichem Übergang). **Lange drücken** (am PC: Maus da
 was der Effekt macht.
 
 Die Musik‑Effekte (**Disco**, **Disco2**, **Light Organ**, **Pump**, **Snare Flash**, **Bass Wave**)
-reagieren direkt auf Kick, Snare und Bass.
+reagieren direkt auf Kick, Snare und Bass. Der Takt läuft auch in Breakdowns (ohne Kick) im gemerkten
+Tempo weiter; **Pump** pulsiert dort schwächer und beim Drop wieder voll. Erst nach etwa 4 s Stille
+(oder 30 s ohne Kick) hält der Takt an (BPM 0).
 
 ### 3.4 Presets
 
@@ -133,7 +135,8 @@ Ein Preset speichert **Effekt, Farbe, Tempo, Master, Gruppen und Palette** unter
 - **Audio Noise Gate:** Empfindlichkeit in % der eingemessenen Schwelle (100 = eingemessen,
   höher = reagiert nur auf Lauteres).
 - **Helligkeit folgt Lautstärke:** Lampen werden bei leiser Musik dunkler (leicht bis voll).
-- **Drop‑Erkennung:** erkennt den „Drop“ nach einem Breakdown. **Bei Drop:** Strobe, weißer Blitz,
+- **Drop‑Erkennung:** erkennt den „Drop“ nach einem Breakdown – nur bei EDM‑typischem Groove (Kick auf
+  jedem Schlag, ~115–150 BPM); Schlager‑Refrains und Pop lösen keinen Drop aus. **Bei Drop:** Strobe, weißer Blitz,
   Farbexplosion oder ein bestimmtes Preset. **Nebelstoß bei Drop** startet zusätzlich die Nebelmaschine.
 
 ### 3.7 Farbpalette und Gruppen

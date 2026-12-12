@@ -547,7 +547,8 @@ void effectPump() {
     int s = ctx.slot;
 
     float dt = frameDt(last[s]);
-    if (colorChangeDue(2)) { level[s] = 1.0f; palIdx[s]++; }
+    // Breakdown: the beat goes on, but the pulse is weaker (never fully dark)
+    if (colorChangeDue(2)) { level[s] = fmaxf(0.15f, state.beatStrength); palIdx[s]++; }
     float tau = 0.08f + 0.25f * fxK();          // decay time in s (~0.33 s at 50)
     level[s] *= expf(-dt / tau);
 

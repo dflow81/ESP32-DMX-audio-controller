@@ -99,7 +99,9 @@ plus **own chases** from the [chase editor](#6-chase-editor). A tap switches (wi
 transition). **Long‑press** (on a PC: hover) shows what the effect does.
 
 The music effects (**Disco**, **Disco2**, **Light Organ**, **Pump**, **Snare Flash**, **Bass Wave**)
-react directly to kick, snare and bass.
+react directly to kick, snare and bass. The beat keeps running at the remembered tempo through
+breakdowns (no kick); **Pump** pulses weaker there and at full strength again on the drop. The beat
+only stops (BPM 0) after about 4 s of silence (or 30 s without a kick).
 
 ### 3.4 Presets
 
@@ -131,7 +133,8 @@ Tap to recall it; below the name you see what it contains (e.g. "Disco2 · 44 %"
 - **Audio noise gate:** sensitivity in % of the calibrated threshold (100 = calibrated,
   higher = only reacts to louder sound).
 - **Brightness follows volume:** lamps get darker when the music is quiet (light to full).
-- **Drop detection:** detects the "drop" after a breakdown. **On drop:** strobe, white flash,
+- **Drop detection:** detects the "drop" after a breakdown – only with an EDM‑style groove (kick on
+  every beat, ~115–150 BPM); schlager choruses and pop never trigger a drop. **On drop:** strobe, white flash,
   color explosion or a chosen preset. **Fog burst on drop** also starts the fog machine.
 
 ### 3.7 Color palette and groups

@@ -171,8 +171,9 @@ struct ControllerState {
     String wifi_pass = "";
 
     // Audio / beat detection
-    volatile uint32_t beatCount = 0;   // Incremented by the audio task on every kick
-    volatile uint32_t lastBeatMs = 0;  // Time of the last kick
+    volatile uint32_t beatCount = 0;   // Incremented by the audio task on every beat (beat clock)
+    volatile uint32_t lastBeatMs = 0;  // Time of the last beat
+    volatile float beatStrength = 1.0f; // 0…1: how strongly the music marks the beat (low in breakdowns)
     bool  beat = false;                // Effect task only: new kick since the last frame
     volatile bool drop = false;
     volatile uint32_t dropCount = 0;      // Incremented on every detected drop

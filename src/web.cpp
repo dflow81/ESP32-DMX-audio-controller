@@ -156,6 +156,7 @@ String buildStatusJson(bool beat) {
     doc["beat"]   = beat;
     doc["drop"]   = state.drop;
     doc["bpm"]    = (isnan(state.bpm) || state.bpm < 10) ? 0 : (int)state.bpm;
+    doc["beatStrength"] = roundf(state.beatStrength * 100) / 100;
     doc["master"] = state.master;
     doc["blackout"] = state.blackout;
     doc["bpmLocked"] = state.bpmLocked;

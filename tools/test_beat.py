@@ -42,6 +42,13 @@ def t_audio_alive():
     assert len(levels) > 1, levels
 
 
+def t_status_has_strength():
+    # Pump brightness follows the beat strength (damped in breakdowns)
+    st = jget("/api/status")
+    assert "beatStrength" in st, sorted(st)
+    assert 0.0 <= st["beatStrength"] <= 1.0, st["beatStrength"]
+
+
 TESTS = {k: v for k, v in globals().items() if k.startswith("t_")}
 
 

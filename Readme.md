@@ -36,8 +36,9 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 
 ### 🎵 Audio
 - I2S‑Mikrofon (z. B. INMP441), 1024‑Punkte‑FFT
-- Erkennung von **Kick, Snare und Hi‑Hat**, BPM aus der Musik
-- **Drop‑Erkennung** (Breakdown + kräftiger Kick oder Energiesprung), abschaltbar
+- Erkennung von **Kick, Snare und Hi‑Hat**, BPM aus der Musik; ein **Takt** läuft auch durch
+  Breakdowns weiter (gedämpft) – Schlager bis EDM
+- **Drop‑Erkennung** nur bei EDM: Groove mit Kick auf jedem Schlag, Breakdown, kräftiger Kick; abschaltbar
 - **Tap‑Tempo** und „BPM fest“ – ein interner Takt ersetzt dann die Erkennung
 - **Mikrofon einmessen** (Stille + Musik) für saubere Rauschschwellen in jedem Raum
 - Live‑**Spektrum** (16 Bänder), Pegel und Beat‑Anzeige in der Web‑Oberfläche
@@ -219,7 +220,8 @@ Auf der Seite **System** einen Controller als **Master**, die anderen als **Slav
 | Datei | Aufgabe |
 |---|---|
 | `src/main.cpp` | Start, Effekt‑Task, Auto‑Show, Cue‑Liste, Standby, Nebel |
-| `src/audio.cpp` | Mikrofon, FFT, Beat‑/Drop‑Erkennung, Einmessen, Spektrum |
+| `src/audio.cpp` | Mikrofon, FFT, Einmessen, Spektrum |
+| `src/beat.cpp`, `src/fft_mag.cpp` | Kick, Tempo, Taktuhr, Drops (ohne Arduino, auch auf dem PC testbar); FFT über esp‑dsp |
 | `src/effects.cpp` | Alle Effekte, Palette, Lauflichter, Drop‑Reaktionen |
 | `src/dmx.cpp` | DMX‑Ausgabe (eigener Task), Übergänge, Moving‑Head‑Bewegung |
 | `src/state.cpp` | Zustand, Speichern/Laden im NVS, Presets, Backup |
@@ -234,6 +236,8 @@ Auf der Seite **System** einen Controller als **Master**, die anderen als **Slav
 | `docs/manual/` | Handbuch (Deutsch/Englisch) mit Screenshots |
 | `tools/test_pads.py`, `tools/test_pins.py` | Gerätetests (laufen gegen einen echten Controller) |
 | `tools/pins_test.cpp` | Tests der Pin‑Prüfung auf dem PC (g++) |
+| `tools/beat_test.cpp`, `tools/beat_synth.cpp` | Tests der Beat‑/Drop‑Erkennung auf dem PC mit erzeugten Testsignalen (g++) |
+| `tools/test_beat.py` | Gerätetest Rechenzeit der Audio‑Auswertung |
 
 Die Arbeit ist auf beide Kerne verteilt: **Core 0** übernimmt WLAN, Audio‑Analyse und Display,
 **Core 1** DMX‑Ausgabe, Webserver und Effekte.

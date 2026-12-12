@@ -1,6 +1,9 @@
 #include "beat.h"
 #include <math.h>
 #include <string.h>
+#ifdef ARDUINO
+#include "dsps_dotprod.h"   // esp-dsp: dot product in assembler (~1 cycle per product)
+#endif
 #ifdef BEAT_DEBUG          // only for diagnosis on the PC (g++ -DBEAT_DEBUG)
 #include <stdio.h>
 #define DBG(...) printf(__VA_ARGS__)
@@ -99,6 +102,13 @@ struct BeatTracker::Impl {
     float onsetRef;              // typical onset at a beat (groove)
     float strength;
 
+    // --- work buffers of the tempo estimate (part of Impl: allocated with the tracker) ---
+    float acX[ONSET_LEN];
+    float acBuf[2 * LAG_MAX + 2];
+    float lagWeight[LAG_MAX + 2]; // tempo preference: log-Gauss around 120 BPM (σ 0.6 octaves)
+    int acN, acNext;             // history length of the snapshot; next lag to compute (−1 = idle)
+    float acZero;
+
     // --- drops ---
     bool beatKick[GROOVE_BEATS]; // did the clock beat have a kick? (ring)
     int beatKickPos, beatKickN;
@@ -139,6 +149,13 @@ struct BeatTracker::Impl {
         kickRunP = 0;
         kickRunMs = 0;
         sure = false;
+        acNext = -1;
+        acN = 0;
+        acZero = 0;
+        for (int l = LAG_MIN; l <= LAG_MAX; l++) {
+            double oct = log2(60000.0 / (l * STEP_MS) / 120.0) / 0.6;
+            lagWeight[l] = (float)exp(-0.5 * oct * oct);
+        }
         sureCount = 0;
         period = 0;
         candPeriod = 0;
@@ -211,10 +228,19 @@ struct BeatTracker::Impl {
     }
 
     // Spectral flux: rise of the log-compressed spectrum, per band normalized by its width
+    // log2 with ~0.01 error (enough for the flux; log1pf costs ~1 µs per bin on the ESP32)
+    static float fastLog2(float v) {
+        union { float f; uint32_t i; } u = {v};
+        float e = (float)((int)((u.i >> 23) & 255) - 128);
+        u.i = (u.i & 0x007FFFFF) | 0x3F800000;   // mantissa in [1, 2)
+        float m = u.f;
+        return e + (-0.34484843f * m + 2.02466578f) * m - 0.67487759f;
+    }
+
     float onsetStrength(const float *mag) {
         float bass = 0, mid = 0, high = 0;
         for (int i = BASS_FROM; i <= HIGH_TO; i++) {
-            float l = log1pf(mag[i] / 1000.0f);
+            float l = fastLog2(1.0f + mag[i] * 0.001f);
             float d = havePrev ? l - prevLog[i] : 0;
             prevLog[i] = l;
             if (d <= 0) continue;
@@ -332,30 +358,52 @@ struct BeatTracker::Impl {
 
     // Autocorrelation of the onset curve → best period (in steps, fractional) and its
     // strength relative to the energy of the curve
-    double acAt(const float *x, int n, double mean, int lag) {
-        double sum = 0;
-        for (int i = lag; i < n; i++) sum += (x[i] - mean) * (x[i - lag] - mean);
+    // float on purpose: the ESP32 has no double hardware (≈ 64 k products every 8 steps)
+    float acAt(const float *x, int n, int lag) {
+        float sum = 0;
+#ifdef ARDUINO
+        dsps_dotprod_f32(x + lag, x, &sum, n - lag);
+#else
+        for (int i = lag; i < n; i++) sum += x[i] * x[i - lag];
+#endif
         return sum / (n - lag);
     }
 
     void estimateTempo(uint32_t now) {
         int n = stepNo < ONSET_LEN ? (int)stepNo : ONSET_LEN;
-        if (n < 2 * LAG_MAX + 40) return;      // ~2.2 s of history needed
-        static float x[ONSET_LEN];
-        int start = (onsetPos - n + ONSET_LEN) % ONSET_LEN;
-        double mean = 0;
-        for (int i = 0; i < n; i++) { x[i] = onset[(start + i) % ONSET_LEN]; mean += x[i]; }
-        mean /= n;
-        double ac0 = acAt(x, n, mean, 0);
-        if (ac0 <= 0) return;
-        static double ac[2 * LAG_MAX + 2];
-        for (int l = LAG_MIN; l <= 2 * LAG_MAX + 1; l++) ac[l] = acAt(x, n, mean, l);
-        double score[LAG_MAX + 2];
+        float *x = acX;
+        float *ac = acBuf;
+        // Spread over TEMPO_EVERY steps (keeps every step short): snapshot on the first,
+        // a share of the lags on each following one, decision on the last
+        if (stepNo % TEMPO_EVERY == 0) {
+            acNext = -1;
+            if (n < 2 * LAG_MAX + 40) return;      // ~2.2 s of history needed
+            int start = (onsetPos - n + ONSET_LEN) % ONSET_LEN;
+            float mean = 0;   // float: no double hardware on the ESP32
+            for (int i = 0; i < n; i++) { x[i] = onset[(start + i) % ONSET_LEN]; mean += x[i]; }
+            mean /= n;
+            for (int i = 0; i < n; i++) x[i] -= mean;
+            acN = n;
+            acZero = acAt(x, n, 0);
+            if (acZero > 0) acNext = 0;
+            return;
+        }
+        if (acNext < 0) return;
+        n = acN;
+        // Lags needed: the tempo lags (LAG_MIN…LAG_MAX+1) and twice them
+        const int lagsLow = LAG_MAX + 2 - LAG_MIN, lagsAll = lagsLow + (2 * LAG_MAX - (LAG_MAX + 2)) / 2 + 1;
+        const int chunk = (lagsAll + TEMPO_EVERY - 2) / (TEMPO_EVERY - 1);
+        for (int c = 0; c < chunk && acNext < lagsAll; c++, acNext++) {
+            int l = acNext < lagsLow ? LAG_MIN + acNext : LAG_MAX + 2 + 2 * (acNext - lagsLow);
+            ac[l] = acAt(x, n, l);
+        }
+        if (acNext < lagsAll) return;
+        acNext = -1;
+        double ac0 = acZero;
+        float score[LAG_MAX + 2];
         int best = -1;
         for (int l = LAG_MIN; l <= LAG_MAX; l++) {
-            double bpm = 60000.0 / (l * STEP_MS);
-            double oct = log2(bpm / 120.0) / 0.6;
-            score[l] = (ac[l] + 0.5 * ac[2 * l]) * exp(-0.5 * oct * oct);
+            score[l] = (ac[l] + 0.5f * ac[2 * l]) * lagWeight[l];
             if (best < 0 || score[l] > score[best]) best = l;
         }
         // Parabolic interpolation around the best lag
@@ -523,7 +571,7 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
         return out;
     }
 
-    if (s.stepNo % TEMPO_EVERY == 0) s.estimateTempo(now);
+    s.estimateTempo(now);
 
     if (!s.sure) {
         // Before the rhythm tempo is sure: every kick is a beat (no extra latency)
