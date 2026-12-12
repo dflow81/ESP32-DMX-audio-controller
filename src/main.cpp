@@ -412,10 +412,14 @@ void setup() {
 
     initState(); // Loads all saved values at startup
 
-    // Escape hatch: tap button held at power-on → password protection off
-    pinMode(BTN_TAP_PIN, INPUT_PULLUP);
+    // Escape hatch: a tap button (or free GPIO 14) held at power-on → password protection off
+    int8_t escPins[PIN_BUTTONS];
+    int escCount = escapePins(state.pins, escPins);
+    for (int i = 0; i < escCount; i++) pinMode(escPins[i], INPUT_PULLUP);
     delay(20);
-    if (digitalRead(BTN_TAP_PIN) == LOW &&
+    bool escHeld = false;
+    for (int i = 0; i < escCount; i++) escHeld |= digitalRead(escPins[i]) == LOW;
+    if (escHeld &&
         (state.authOn || state.otaPass.length() || state.apPass.length())) {
         state.authOn = false;
         state.otaPass = "";   // update and hotspot back to the factory passwords

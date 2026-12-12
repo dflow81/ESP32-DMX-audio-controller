@@ -20,7 +20,9 @@ static bool i2cPresent(uint8_t addr) {
 }
 
 void setupDisplay() {
-    Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
+    // "Display vorhanden" off → don't start I2C, SDA/SCL may be buttons
+    if (!state.pins.displayOn) return;
+    Wire.begin(state.pins.sda, state.pins.scl);
     Wire.setClock(400000);
 
     // Most modules use 0x3C, some 0x3D

@@ -1,8 +1,6 @@
 #pragma once
 
-// 0.96" OLED 128x64 (SSD1306) via I2C
-#define DISPLAY_SDA_PIN 22
-#define DISPLAY_SCL_PIN 21
+// 0.96" OLED 128x64 (SSD1306) via I2C; pins and "display present" from state.pins
 #define DISPLAY_WIDTH   128
 #define DISPLAY_HEIGHT  64
 

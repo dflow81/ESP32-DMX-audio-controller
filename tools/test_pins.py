@@ -213,6 +213,25 @@ def t_restore_keeps_pins_restart():
         reset_pins()
 
 
+# ---------------- Task 3 ----------------
+
+def t_buttons_from_config_restart():
+    # Button on free GPIO 4 (internal pull-up → not pressed): must not trigger anything at boot
+    new = with_changes()
+    new["buttons"].append({"pin": 4, "fn": "blackout"})
+    before = jget("/api/status")
+    try:
+        st, txt = req("/api/pins", new, login=True)
+        assert st == 200, (st, txt)
+        wait_device()
+        time.sleep(2)
+        now = jget("/api/status")
+        assert now["blackout"] == before["blackout"], now["blackout"]
+        assert now["master"] == before["master"]
+    finally:
+        reset_pins()
+
+
 TESTS = {k: v for k, v in globals().items() if k.startswith("t_")}
 
 

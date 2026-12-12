@@ -317,7 +317,8 @@ void setupI2S() {
         .use_apll = false
     };
     const i2s_pin_config_t pin_config = {
-        .bck_io_num = 18, .ws_io_num = 5, .data_out_num = -1, .data_in_num = 19
+        .bck_io_num = state.pins.micSck, .ws_io_num = state.pins.micWs,
+        .data_out_num = -1, .data_in_num = state.pins.micSd
     };
     i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL);
     i2s_set_pin(I2S_NUM_0, &pin_config);

@@ -10,9 +10,11 @@ extern ControllerState state;
 // UART2
 HardwareSerial dmxSerial(2);
 
-uint8_t txPin = 32;
-uint8_t rxPin = 16;
-uint8_t enPin = 33;
+// Pins from state.pins (set in startDMXHardware). No DMX input → RX not connected.
+// SparkFunDMX needs an enable pin: without one (module switches by itself) it gets 255,
+// which the Arduino core rejects with a log line.
+static int8_t txPin = 32;
+static uint8_t enPin = 33;
 
 SparkFunDMX dmx;
 
@@ -104,13 +106,15 @@ void setFixtureColor(int index, uint8_t r, uint8_t g, uint8_t b, uint8_t w) {
 }
 
 static void startDMXHardware() {
-    // 1. Explicitly define the enable pin as output
-    pinMode(enPin, OUTPUT);
-    
-    // 2. Set the pin HIGH manually to switch the RS485 driver to "transmit"
-    digitalWrite(enPin, HIGH);
+    txPin = state.pins.dmxTx;
+    enPin = state.pins.dmxEn >= 0 ? (uint8_t)state.pins.dmxEn : 255;
+    if (state.pins.dmxEn >= 0) {
+        // Enable pin HIGH switches the RS485 driver to "transmit"
+        pinMode(enPin, OUTPUT);
+        digitalWrite(enPin, HIGH);
+    }
     if (state.numChannels > 512) state.numChannels = 512;
-    dmxSerial.begin(DMX_BAUD, DMX_FORMAT, rxPin, txPin);
+    dmxSerial.begin(DMX_BAUD, DMX_FORMAT, -1, txPin);
     dmx.begin(dmxSerial, enPin, max(1, state.numChannels));
     dmx.setComDir(DMX_WRITE_DIR);
     outChannels = max(1, state.numChannels);
