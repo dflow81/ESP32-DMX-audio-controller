@@ -38,7 +38,7 @@ More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 - I2S microphone (e.g. INMP441), 1024‑point FFT
 - Detection of **kick, snare and hi‑hat**, BPM from the music
 - A **beat clock** keeps running through breakdowns (damped) – from schlager to EDM
-- **Drop detection** only for EDM: groove with a kick on every beat, breakdown, strong kick; can be turned off
+- **Drop detection**: groove of kicks, breakdown without kick, strong kick (or a sudden energy jump); can be turned off, e.g. for schlager
 - **Tap tempo** and "lock BPM" – an internal clock then replaces the detection
 - **Microphone calibration** (silence + music) for clean noise thresholds in any room
 - Live **spectrum** (16 bands), level and beat display in the web interface

@@ -225,7 +225,8 @@ Signal synth(const char *name) {
         ms = breakdown(y, ms, 130, 4, true);
         y.t.dropsMs.push_back(ms);          // first re-entry after the groove = the drop
         ms = edmBars(y, ms, 130, 1);
-        ms = breakdown(y, ms, 130, 4, true);  // second break without a new groove → no drop
+        ms = breakdown(y, ms, 130, 4, true);  // second break after one bar of kick → drop again
+        y.t.dropsMs.push_back(ms);
         ms = edmBars(y, ms, 130, 16);
         return finish(y, 130);
     }
@@ -297,6 +298,32 @@ Signal synth(const char *name) {
         return finish(y, 0);
     }
     // --- from the final review: cases real music has ---
+    if (n == "edm_loud_offbass") {   // off-beat bass louder than the kick (real EDM): beat = kick
+        double p = 60000.0 / 128;
+        for (int bar = 0; bar < 32; bar++) {
+            for (int b = 0; b < 4; b++) {
+                y.bass(ms + b * p + p / 2, p * 0.4, 49.0f, 27000);
+                y.hat(ms + b * p + p / 2, 6000);   // open hat on the off-beat as well
+            }
+            ms = edmBar(y, ms, 128);
+        }
+        y.beats(0, ms, 128);
+        return finish(y, 128);
+    }
+    // Breakdown with soft kicks in its second half, drop kicks a bit weaker than the groove
+    // (like the real track: soft kicks ~25 %, drop kicks ~65 % of the groove kicks)
+    if (n == "edm_soft_break") {
+        double p = 60000.0 / 128;
+        ms = edmBars(y, 0, 128, 16);
+        double b0 = ms;
+        ms = breakdown(y, ms, 128, 8, true);
+        for (int i = 16; i < 32; i++) y.kick(b0 + i * p, 26000 * 0.25f);
+        y.t.dropsMs.push_back(ms);
+        double d0 = ms;
+        ms = edmBars(y, ms, 128, 16);   // kick back at full strength (soft kicks used no chance)
+        y.beats(d0, d0 + 4 * p, 128);
+        return finish(y, 128);
+    }
     if (n == "brown_noise") {   // low rumble (traffic, fan, bass from next door) without music
         y.ensure(20000);
         float b = 0;
@@ -358,6 +385,6 @@ const std::vector<const char *> &synthNames() {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
         "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
-        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise"};
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break"};
     return names;
 }

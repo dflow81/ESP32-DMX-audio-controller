@@ -135,8 +135,10 @@ Ein Preset speichert **Effekt, Farbe, Tempo, Master, Gruppen und Palette** unter
 - **Audio Noise Gate:** Empfindlichkeit in % der eingemessenen Schwelle (100 = eingemessen,
   höher = reagiert nur auf Lauteres).
 - **Helligkeit folgt Lautstärke:** Lampen werden bei leiser Musik dunkler (leicht bis voll).
-- **Drop‑Erkennung:** erkennt den „Drop“ nach einem Breakdown – nur bei EDM‑typischem Groove (Kick auf
-  jedem Schlag, ~115–150 BPM); Schlager‑Refrains und Pop lösen keinen Drop aus. **Bei Drop:** Strobe, weißer Blitz,
+- **Drop‑Erkennung:** erkennt den „Drop“: Nach einem Groove (mindestens 8 Kicks am Stück) kommt
+  1,5–30 s kein Kick, dann setzt der Kick kräftig wieder ein. Ein plötzlicher Energiesprung im Groove
+  zählt ebenfalls. Auch Stopptakte und Fills in Schlager, Pop oder Rock können einen Drop auslösen –
+  schalte die Erkennung bei solcher Musik einfach aus. **Bei Drop:** Strobe, weißer Blitz,
   Farbexplosion oder ein bestimmtes Preset. **Nebelstoß bei Drop** startet zusätzlich die Nebelmaschine.
 
 ### 3.7 Farbpalette und Gruppen

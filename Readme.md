@@ -38,7 +38,7 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 - I2S‑Mikrofon (z. B. INMP441), 1024‑Punkte‑FFT
 - Erkennung von **Kick, Snare und Hi‑Hat**, BPM aus der Musik; ein **Takt** läuft auch durch
   Breakdowns weiter (gedämpft) – Schlager bis EDM
-- **Drop‑Erkennung** nur bei EDM: Groove mit Kick auf jedem Schlag, Breakdown, kräftiger Kick; abschaltbar
+- **Drop‑Erkennung**: Groove aus Kicks, Breakdown ohne Kick, kräftiger Kick (oder plötzlicher Energiesprung); abschaltbar, z. B. für Schlager
 - **Tap‑Tempo** und „BPM fest“ – ein interner Takt ersetzt dann die Erkennung
 - **Mikrofon einmessen** (Stille + Musik) für saubere Rauschschwellen in jedem Raum
 - Live‑**Spektrum** (16 Bänder), Pegel und Beat‑Anzeige in der Web‑Oberfläche

@@ -133,8 +133,10 @@ Tap to recall it; below the name you see what it contains (e.g. "Disco2 · 44 %"
 - **Audio noise gate:** sensitivity in % of the calibrated threshold (100 = calibrated,
   higher = only reacts to louder sound).
 - **Brightness follows volume:** lamps get darker when the music is quiet (light to full).
-- **Drop detection:** detects the "drop" after a breakdown – only with an EDM‑style groove (kick on
-  every beat, ~115–150 BPM); schlager choruses and pop never trigger a drop. **On drop:** strobe, white flash,
+- **Drop detection:** detects the "drop": after a groove (at least 8 kicks in a row) no kick comes for
+  1.5–30 s, then the kick comes back strong. A sudden energy jump during the groove counts as well.
+  Stop bars and fills in schlager, pop or rock can trigger a drop too – simply turn the detection off
+  for such music. **On drop:** strobe, white flash,
   color explosion or a chosen preset. **Fog burst on drop** also starts the fog machine.
 
 ### 3.7 Color palette and groups
