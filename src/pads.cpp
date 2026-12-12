@@ -1,6 +1,7 @@
 // Pads (page "Tasten"): assignment, normalizing, executing
 #include "pads.h"
 #include "state.h"
+#include "netinput.h"
 
 static const char *const ACT_NAMES[] = {"none", "preset", "effect", "color", "strobe",
                                         "blackout", "flash", "cue", "autoshow"};
@@ -72,4 +73,106 @@ void padsFromJson(JsonArrayConst arr) {
         state.pads[i++] = p;
     }
     for (; i < PAD_COUNT; i++) state.pads[i] = Pad();
+}
+
+// ----------------------------------------------------
+// Executing
+// ----------------------------------------------------
+void (*padRoomHook)(int brightness) = nullptr;
+
+bool padLightLocked() { return state.syncReceiving || netInputActive(); }
+
+static void sendRoom(int value) {
+    state.lastRoomSent = value;
+    if (padRoomHook) padRoomHook(value);
+}
+
+static bool colorIs(const String &hex) {
+    uint8_t r, g, b;
+    hexToColor(hex, r, g, b);
+    return state.colorR == r && state.colorG == g && state.colorB == b;
+}
+
+// A light action that sets a mood ends the cue list and the auto show (stays off, Q17 a)
+static void stopShow() {
+    state.cueRunning = false;
+    if (state.autoShow) {
+        state.autoShow = false;
+        markConfigDirty();
+    }
+}
+
+PadResult padPress(int n) {
+    if (n < 0 || n >= PAD_COUNT) return PAD_BAD;
+    const Pad &p = state.pads[n];
+    if (p.hold || !padUsed(p)) return PAD_BAD;
+    state.userTouched = true;
+    state.lastUserMs = millis();
+    if (p.room >= 0) sendRoom(p.room);
+    if (p.act == PAD_NONE) return PAD_OK;
+    if (padLightLocked()) return PAD_LOCKED;
+
+    switch (p.act) {
+    case PAD_PRESET: {
+        int idx = findPreset(p.param);
+        if (idx < 0) return PAD_MISSING;
+        stopShow();
+        applyPreset(idx, true);
+        break;
+    }
+    case PAD_EFFECT:
+        stopShow();
+        if (state.currentEffect != p.param) state.fadeRequest = true;
+        state.currentEffect = p.param;
+        state.activePreset = -1;
+        markConfigDirty();
+        break;
+    case PAD_COLOR:
+        stopShow();
+        hexToColor(p.param, state.colorR, state.colorG, state.colorB);
+        state.currentEffect = "static";
+        state.activePreset = -1;
+        state.fadeRequest = true;
+        markConfigDirty();
+        break;
+    case PAD_BLACKOUT:
+        state.blackout = !state.blackout;
+        break;
+    case PAD_CUE:
+        if (state.cueRunning) {
+            state.cueRunning = false;
+        } else {
+            if (state.cues.empty()) return PAD_MISSING;
+            state.autoShow = false;   // Auto show and cue list are mutually exclusive
+            state.cueRunning = true;
+            state.cueRestart = true;
+        }
+        break;
+    case PAD_AUTOSHOW:
+        state.autoShow = !state.autoShow;
+        if (state.autoShow) state.cueRunning = false;
+        markConfigDirty();
+        break;
+    default:
+        return PAD_BAD;
+    }
+    return PAD_OK;
+}
+
+bool padLit(int n) {
+    const Pad &p = state.pads[n];
+    if (p.hold) return false;
+    switch (p.act) {
+    case PAD_PRESET: {
+        int idx = findPreset(p.param);
+        return idx >= 0 && state.activePreset == idx;
+    }
+    case PAD_EFFECT:   return state.currentEffect == p.param;
+    case PAD_COLOR:    return state.currentEffect == "static" && colorIs(p.param);
+    case PAD_BLACKOUT: return state.blackout;
+    case PAD_CUE:      return state.cueRunning;
+    case PAD_AUTOSHOW: return state.autoShow;
+    case PAD_NONE:     return p.room >= 0 && state.lastRoomSent == p.room;
+    default:           return false;
+    }
 }

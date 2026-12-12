@@ -4,6 +4,7 @@
 #include "state.h"
 #include "pads.h"
 #include <ArduinoJson.h>
+#include "netinput.h"
 
 void registerPadRoutes() {
     // API: assignment + state for the pad page
@@ -13,10 +14,45 @@ void registerPadRoutes() {
             StateLock lock;
             padsToJson(doc["pads"].to<JsonArray>());
             doc["rev"] = state.padRev;
+            JsonArray lit = doc["lit"].to<JsonArray>();
+            for (int i = 0; i < PAD_COUNT; i++) lit.add(padLit(i));
+            doc["room"] = state.lastRoomSent;
+            doc["locked"] = padLightLocked();
         }
+        doc["mqtt"] = (bool)state.mqttConnected;
         String json;
         serializeJson(doc, json);
         req->send(200, "application/json", json);
+    });
+
+    // API: press a pad. n=1…16, a=press (latched pads)
+    server.on("/api/pad", HTTP_GET, [](AsyncWebServerRequest *req){
+        int n = req->hasParam("n") ? req->getParam("n")->value().toInt() - 1 : -1;
+        String a = req->hasParam("a") ? req->getParam("a")->value() : "";
+        if (n < 0 || n >= PAD_COUNT || a != "press") {
+            req->send(400, "text/plain", "Ungültige Taste");
+            return;
+        }
+        PadResult r;
+        String param;
+        PadAction act;
+        {
+            StateLock lock;
+            r = padPress(n);
+            param = state.pads[n].param;
+            act = state.pads[n].act;
+        }
+        switch (r) {
+        case PAD_OK:      req->send(200, "text/plain", "OK"); break;
+        case PAD_BAD:     req->send(400, "text/plain", "Diese Taste ist frei oder eine Halte-Taste"); break;
+        case PAD_MISSING:
+            req->send(404, "text/plain", act == PAD_CUE ? String("Die Cue-Liste ist leer")
+                                                        : "Preset „" + param + "“ fehlt");
+            break;
+        case PAD_LOCKED:
+            req->send(409, "text/plain", "Licht wird gerade von außen gesteuert (Sync/PC) – nur das Raumlicht wurde geschaltet");
+            break;
+        }
     });
 
     // API: save the assignment {"pads":[…16], "rev":N}

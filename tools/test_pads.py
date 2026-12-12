@@ -88,6 +88,7 @@ class Restore:
         else:
             req("/api/setColor?hex=" + urllib.request.quote(self.cfg.get("color", "#ff0000")))
             req("/api/setEffect?name=" + urllib.request.quote(self.cfg.get("effect", "static")))
+        req(f"/api/setMaster?value={self.status['master']}")
         req("/api/settings?autoShow=" + ("1" if self.cfg.get("autoShow") else "0"))
         return False
 
@@ -169,6 +170,99 @@ def t_survives_restart():
         wait_device()
         req("/api/scheduleOverride?on=1")
         assert pads()["pads"][0] == PARTY, pads()["pads"][0]
+
+
+# ---------------- Task 2 ----------------
+
+def press(n, a="press"):
+    """n = 1…16"""
+    return req(f"/api/pad?n={n}&a={a}")
+
+
+def status():
+    return jget("/api/status")
+
+
+def t_press_preset_lights():
+    with Restore():
+        with_pads({0: {"name": "P3", "act": "preset", "param": "3"}})
+        st, txt = press(1)
+        assert st == 200, (st, txt)
+        d = pads()
+        assert d["lit"][0] is True, d["lit"]
+        assert status()["preset"] == 2, status()["preset"]
+
+
+def t_press_effect_radio():
+    with Restore():
+        with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow"},
+                   1: {"name": "Ds", "act": "effect", "param": "disco2"}})
+        assert press(1)[0] == 200
+        assert pads()["lit"][:2] == [True, False]
+        assert press(2)[0] == 200
+        assert pads()["lit"][:2] == [False, True]
+        assert press(2)[0] == 200          # erneut: bleibt an (Radio)
+        assert pads()["lit"][:2] == [False, True]
+        assert status()["effect"] == "disco2"
+
+
+def t_press_color():
+    with Restore():
+        with_pads({0: {"name": "Gr", "act": "color", "param": "#00ff00"}})
+        assert press(1)[0] == 200
+        cfg = jget("/api/getConfig")
+        assert cfg["effect"] == "static" and cfg["color"] == "#00ff00", (cfg["effect"], cfg["color"])
+        assert pads()["lit"][0] is True
+
+
+def t_press_blackout_toggles():
+    with Restore():
+        with_pads({0: {"name": "BO", "act": "blackout"}})
+        assert press(1)[0] == 200
+        assert status()["blackout"] is True and pads()["lit"][0] is True
+        assert press(1)[0] == 200
+        assert status()["blackout"] is False and pads()["lit"][0] is False
+
+
+def t_press_stops_autoshow():
+    with Restore():
+        with_pads({0: {"name": "P2", "act": "preset", "param": "2"},
+                   1: {"name": "AS", "act": "autoshow"}})
+        assert press(2)[0] == 200
+        assert jget("/api/getConfig")["autoShow"] is True
+        assert pads()["lit"][1] is True
+        assert press(1)[0] == 200
+        assert jget("/api/getConfig")["autoShow"] is False
+
+
+def t_missing_preset_is_refused():
+    with Restore():
+        with_pads({0: {"name": "X", "act": "preset", "param": "gibtsnicht", "room": 40}})
+        before = status()["preset"]
+        st, txt = press(1)
+        assert st == 404, (st, txt)
+        assert status()["preset"] == before
+        assert pads()["room"] == 40      # Raumlicht trotzdem geschaltet
+
+
+def t_room_only_press():
+    with Restore():
+        with_pads({0: {"name": "Raum", "room": 30}})
+        before = status()
+        assert press(1)[0] == 200
+        d = pads()
+        assert d["room"] == 30 and d["lit"][0] is True, (d["room"], d["lit"][0])
+        after = status()
+        assert (after["effect"], after["preset"]) == (before["effect"], before["preset"])
+        assert isinstance(d["mqtt"], bool) and isinstance(d["locked"], bool)
+
+
+def t_hold_pad_press_is_400():
+    with Restore():
+        with_pads({0: {"name": "St", "act": "strobe"}})
+        assert press(1)[0] == 400
+        assert press(17)[0] == 400
+        assert press(0)[0] == 400
 
 
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
