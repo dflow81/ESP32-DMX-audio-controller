@@ -243,6 +243,11 @@ Assistant (Topic `<MQTT‑Topic>/room`, z. B. `dmxcontroller/room`, Inhalt `{"br
 3. In Home Assistant: *Einstellungen → Automationen → Neue Automation → ⋮ → In YAML bearbeiten*,
    einfügen, `light.wohnzimmer` durch die eigenen Lampen ersetzen, speichern.
 
+**Zurück zum Zustand von vorher:** Beim ersten Dimmen merkt sich Home Assistant den Zustand der
+Lampen. Tippst du die leuchtende Taste **erneut an** (oder lässt eine Halte‑Taste los), gehen die
+Lampen genau in diesen Zustand zurück; die Fußzeile zeigt dann „wiederhergestellt“. Wer die
+Automation schon vor dieser Funktion eingerichtet hat, fügt sie einmal neu ein.
+
 Die Nachricht wird nicht gespeichert („nicht retained“): Startet Home Assistant neu, wiederholt es
 keine alten Befehle. Mehr dazu: [Raumlicht über Home Assistant](../home-assistant-raumlicht.md).
 

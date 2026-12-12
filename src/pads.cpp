@@ -45,6 +45,15 @@ void normalizePad(Pad &p) {
 
 bool padUsed(const Pad &p) { return p.act != PAD_NONE || p.room >= 0; }
 
+// Room light: the latched pad whose value is active (-1 = none). Before the first dimming HA
+// takes a snapshot of the lamps; "restore" brings that state back (second tap, hold release).
+static int roomPad = -1;
+static bool roomSnap = false;   // HA holds a snapshot of the state before the dimming
+
+static bool samePad(const Pad &a, const Pad &b) {
+    return a.name == b.name && a.hold == b.hold && a.act == b.act && a.param == b.param && a.room == b.room;
+}
+
 void padsToJson(JsonArray arr) {
     for (int i = 0; i < PAD_COUNT; i++) {
         const Pad &p = state.pads[i];
@@ -59,6 +68,7 @@ void padsToJson(JsonArray arr) {
 }
 
 void padsFromJson(JsonArrayConst arr) {
+    Pad before = roomPad >= 0 ? state.pads[roomPad] : Pad();
     int i = 0;
     for (JsonObjectConst o : arr) {
         if (i >= PAD_COUNT) break;
@@ -73,18 +83,31 @@ void padsFromJson(JsonArrayConst arr) {
         state.pads[i++] = p;
     }
     for (; i < PAD_COUNT; i++) state.pads[i] = Pad();
+    // the active room pad was changed: it no longer stands for the dimming
+    if (roomPad >= 0 && !samePad(before, state.pads[roomPad])) roomPad = -1;
 }
 
 // ----------------------------------------------------
 // Executing
 // ----------------------------------------------------
-void (*padRoomHook)(int brightness) = nullptr;
+void (*padRoomHook)(int cmd) = nullptr;
 
 bool padLightLocked() { return state.syncReceiving || netInputActive(); }
 
+// Dim to value (0…100); the first dimming asks HA for a snapshot beforehand
 static void sendRoom(int value) {
+    int cmd = value;
+    if (!roomSnap) { cmd |= PAD_ROOM_SNAPSHOT; roomSnap = true; }
     state.lastRoomSent = value;
-    if (padRoomHook) padRoomHook(value);
+    if (padRoomHook) padRoomHook(cmd);
+}
+
+// Back to the state before the first dimming
+static void restoreRoom() {
+    roomPad = -1;
+    roomSnap = false;
+    state.lastRoomSent = PAD_ROOM_RESTORED;
+    if (padRoomHook) padRoomHook(PAD_ROOM_RESTORE);
 }
 
 static bool colorIs(const String &hex) {
@@ -103,6 +126,7 @@ static void stopShow() {
 }
 
 static void holdRebase(PadAction act);
+static bool lightLit(int n);
 
 static PadResult padPressAction(int n);
 PadResult padPress(int n) {
@@ -118,7 +142,17 @@ static PadResult padPressAction(int n) {
     if (p.hold || !padUsed(p)) return PAD_BAD;
     state.userTouched = true;
     state.lastUserMs = millis();
-    if (p.room >= 0) sendRoom(p.room);
+    if (p.room >= 0) {
+        // Second tap on the lit pad: room light back (the light action runs as usual:
+        // blackout/cue/auto show switch off, a preset or effect stays)
+        bool lightOn = p.act == PAD_NONE || padLightLocked() || lightLit(n);
+        if (roomPad == n && lightOn) {
+            restoreRoom();
+        } else {
+            sendRoom(p.room);
+            roomPad = n;
+        }
+    }
     if (p.act == PAD_NONE) return PAD_OK;
     if (padLightLocked()) return PAD_LOCKED;
 
@@ -169,9 +203,9 @@ static PadResult padPressAction(int n) {
     return PAD_OK;
 }
 
-bool padLit(int n) {
+// Is the pad's light action what the lamps show right now?
+static bool lightLit(int n) {
     const Pad &p = state.pads[n];
-    if (p.hold) return padHeld() == n;
     switch (p.act) {
     case PAD_PRESET: {
         int idx = findPreset(p.param);
@@ -182,9 +216,15 @@ bool padLit(int n) {
     case PAD_BLACKOUT: return state.blackout;
     case PAD_CUE:      return state.cueRunning;
     case PAD_AUTOSHOW: return state.autoShow;
-    case PAD_NONE:     return p.room >= 0 && state.lastRoomSent == p.room;
     default:           return false;
     }
+}
+
+bool padLit(int n) {
+    const Pad &p = state.pads[n];
+    if (p.hold) return padHeld() == n;
+    if (p.room >= 0 && roomPad != n) return false;   // its room light is not the active one
+    return p.act == PAD_NONE ? roomPad == n : lightLit(n);
 }
 
 // ----------------------------------------------------
@@ -199,7 +239,6 @@ static unsigned long holdUntil = 0;
 static Preset holdSnap;
 static bool snapBlackout = false;
 static String snapPresetName;     // active preset by name (the list may change during the hold)
-static int snapRoom = -1;
 static bool holdRoomChanged = false;
 
 int padHeld() { return heldPad; }
@@ -221,7 +260,11 @@ static void releaseHold() {
         state.activePreset = snapPresetName.length() ? findPreset(snapPresetName) : -1;
     }
     state.blackout = snapBlackout;
-    if (holdRoomChanged && snapRoom >= 0) sendRoom(snapRoom);
+    // room light: back to the active latched pad's value, or to the state before the dimming
+    if (holdRoomChanged) {
+        if (roomPad >= 0 && state.pads[roomPad].room >= 0) sendRoom(state.pads[roomPad].room);
+        else restoreRoom();
+    }
     heldPad = -1;
     holdUntil = 0;
 }
@@ -260,7 +303,6 @@ PadResult padHold(int n, PadHoldMode mode) {
         holdSnap = capturePreset("");
         snapBlackout = state.blackout;
         snapPresetName = activePresetName();
-        snapRoom = state.lastRoomSent;
         holdRoomChanged = false;
     } else {
         // Another pad was held: back to the original state first (snapshot stays), then the new pad

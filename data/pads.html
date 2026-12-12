@@ -115,10 +115,12 @@
     <details class="card fold">
         <summary>Raumlicht in Home Assistant einrichten</summary>
         <p class="hint">Der Controller sendet beim Drücken einer Taste mit Raumlicht-Wert per MQTT
-            {"brightness": N} (0 = Aus). Diese Automation in Home Assistant einfügen
-            (Einstellungen → Automationen → Neue Automation → ⋮ → In YAML bearbeiten) und
-            light.wohnzimmer durch die eigenen Lampen ersetzen. Belegte Einrast-Tasten erscheinen
-            in Home Assistant außerdem als Knöpfe.</p>
+            {"brightness": N} (0 = Aus); beim ersten Dimmen merkt sich Home Assistant vorher den
+            Zustand der Lampen. Erneutes Antippen der leuchtenden Taste (oder Loslassen einer
+            Halte-Taste) sendet {"restore": true} und stellt diesen Zustand wieder her. Diese
+            Automation in Home Assistant einfügen (Einstellungen → Automationen → Neue Automation →
+            ⋮ → In YAML bearbeiten) und light.wohnzimmer durch die eigenen Lampen ersetzen.
+            Belegte Einrast-Tasten erscheinen in Home Assistant außerdem als Knöpfe.</p>
         <pre class="yaml" id="haYaml" data-noi18n></pre>
     </details>
 </div>
@@ -183,7 +185,7 @@ function render() {
         b.querySelector(".ps").textContent = sub;
         b.setAttribute("aria-pressed", data.lit[i] ? "true" : "false");
     });
-    $("roomVal").textContent = data.room < 0 ? t("noch nichts gesendet") : (data.room === 0 ? t("zuletzt Aus") : t("zuletzt") + " " + data.room + " %");
+    $("roomVal").textContent = data.room === -2 ? t("wiederhergestellt") : data.room < 0 ? t("noch nichts gesendet") : (data.room === 0 ? t("zuletzt Aus") : t("zuletzt") + " " + data.room + " %");
     const m = $("mqttVal");
     m.textContent = t(data.mqtt ? "MQTT verbunden" : "MQTT nicht verbunden");
     m.className = data.mqtt ? "" : "bad";
@@ -347,22 +349,37 @@ function loadLists() {
         const topic = (c.mqttCfg && c.mqttCfg.topic) || "dmxcontroller";
         $("haYaml").textContent =
 `alias: Raumlicht vom DMX-Controller
-mode: restart
+mode: queued
 trigger:
   - platform: mqtt
     topic: ${topic}/room
 action:
-  - if: "{{ trigger.payload_json.brightness | int == 0 }}"
-    then:
-      - service: light.turn_off
-        target: { entity_id: light.wohnzimmer }
-        data: { transition: 2 }
-    else:
-      - service: light.turn_on
-        target: { entity_id: light.wohnzimmer }
-        data:
-          brightness_pct: "{{ trigger.payload_json.brightness | int }}"
-          transition: 2`;
+  - choose:
+      # Taste erneut angetippt: Zustand von vor dem Dimmen wiederherstellen
+      - conditions: "{{ trigger.payload_json.restore is defined }}"
+        sequence:
+          - service: scene.turn_on
+            target: { entity_id: scene.raumlicht_vorher }
+            data: { transition: 2 }
+    default:
+      # erstes Dimmen: vorher den Zustand der Lampen merken
+      - if: "{{ trigger.payload_json.snapshot is defined }}"
+        then:
+          - service: scene.create
+            data:
+              scene_id: raumlicht_vorher
+              snapshot_entities: [light.wohnzimmer]
+      - if: "{{ trigger.payload_json.brightness | int == 0 }}"
+        then:
+          - service: light.turn_off
+            target: { entity_id: light.wohnzimmer }
+            data: { transition: 2 }
+        else:
+          - service: light.turn_on
+            target: { entity_id: light.wohnzimmer }
+            data:
+              brightness_pct: "{{ trigger.payload_json.brightness | int }}"
+              transition: 2`;
     }).catch(() => {});
 }
 

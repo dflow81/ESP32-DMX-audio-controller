@@ -55,10 +55,10 @@ static String presetNames;   // last announced preset list (re-announce on chang
 static uint32_t padRevSent = 0;   // pad assignment last announced (re-announce on change)
 static bool padsAnnounced = false;
 
-// Room light value from a pad press, sent by the MQTT task (-1 = nothing pending)
-static volatile int pendingRoom = -1;
-static void noteRoom(int brightness) {
-    if (state.mqttConnected) pendingRoom = brightness;   // not connected → dropped
+// Room light commands from pads (pads.h), sent in order by the MQTT task
+static QueueHandle_t roomQueue = nullptr;
+static void noteRoom(int cmd) {
+    if (state.mqttConnected && roomQueue) xQueueSend(roomQueue, &cmd, 0);   // not connected → dropped
 }
 
 // One HA button per used latched pad, a sensor "Aktive Taste"; free/hold pads: entry removed
@@ -273,7 +273,7 @@ static void mqttTask(void *param) {
                     mqtt.subscribe(topic("light/set").c_str());
                     mqtt.subscribe(topic("preset/set").c_str());
                     mqtt.subscribe(topic("pad/set").c_str());
-                    pendingRoom = -1;   // nothing old from before the connection
+                    if (roomQueue) xQueueReset(roomQueue);   // nothing old from before the connection
                     publishDiscovery();
                     publishPadDiscovery();
                     publishState(true);
@@ -299,9 +299,11 @@ static void mqttTask(void *param) {
         if (state.padRev != padRevSent || !padsAnnounced) publishPadDiscovery();
 
         // Room light from a pad press (not retained: HA must not repeat it after its restart)
-        int room = __atomic_exchange_n((int *)&pendingRoom, -1, __ATOMIC_SEQ_CST);
-        if (room >= 0) {
-            String json = "{\"brightness\":" + String(room) + "}";
+        int room;
+        while (roomQueue && xQueueReceive(roomQueue, &room, 0) == pdTRUE) {
+            String json = (room & PAD_ROOM_RESTORE) ? String("{\"restore\":true}")
+                : "{\"brightness\":" + String(room & 0xFF) +
+                  ((room & PAD_ROOM_SNAPSHOT) ? ",\"snapshot\":true}" : "}");
             mqtt.publish(topic("room").c_str(), json.c_str(), false);
         }
 
@@ -321,6 +323,7 @@ void setupMqtt() {
 
     mqtt.setBufferSize(2048);   // Discovery with the effect list is larger than the default
     mqtt.setCallback(onMessage);
+    roomQueue = xQueueCreate(8, sizeof(int));
     padRoomHook = noteRoom;
     mqtt.setSocketTimeout(2);
     xTaskCreatePinnedToCore(mqttTask, "mqttTask", 8192, NULL, 1, NULL, CORE_AUDIO);

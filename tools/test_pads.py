@@ -282,6 +282,57 @@ def t_room_only_press():
         assert isinstance(d["mqtt"], bool) and isinstance(d["locked"], bool)
 
 
+RESTORED = -2   # /api/pads "room": Raumlicht wiederhergestellt
+
+
+def t_room_second_tap_restores():
+    """Zweites Antippen derselben Raumlicht-Taste stellt das Raumlicht wieder her."""
+    with Restore():
+        with_pads({0: {"name": "Dimm", "room": 30}})
+        assert press(1)[0] == 200
+        d = pads()
+        assert d["room"] == 30 and d["lit"][0] is True, (d["room"], d["lit"][0])
+        assert press(1)[0] == 200
+        d = pads()
+        assert d["room"] == RESTORED and d["lit"][0] is False, (d["room"], d["lit"][0])
+
+
+def t_room_switch_then_restore():
+    """Von einer Raumlicht-Taste zur nächsten: die erste geht aus, die zweite stellt wieder her."""
+    with Restore():
+        with_pads({0: {"name": "A", "room": 30}, 1: {"name": "B", "room": 60}})
+        press(1)
+        press(2)
+        d = pads()
+        assert d["room"] == 60 and d["lit"][:2] == [False, True], (d["room"], d["lit"][:2])
+        press(2)
+        d = pads()
+        assert d["room"] == RESTORED and d["lit"][:2] == [False, False], (d["room"], d["lit"][:2])
+
+
+def t_room_effect_pad_toggle():
+    """Effekt-Taste mit Raumlicht: zweites Antippen stellt nur das Raumlicht wieder her."""
+    with Restore():
+        with_pads({0: {"name": "Kino", "act": "effect", "param": "rainbow", "room": 10}})
+        req("/api/setEffect?name=static")
+        press(1)
+        assert pads()["lit"][0] is True
+        press(1)
+        d = pads()
+        assert d["room"] == RESTORED and d["lit"][0] is False, (d["room"], d["lit"][0])
+        assert status()["effect"] == "rainbow"
+
+
+def t_hold_room_restores():
+    """Halte-Taste mit Raumlicht: beim Loslassen wird das Raumlicht wiederhergestellt."""
+    with Restore():
+        with_pads({0: {"name": "H", "hold": True, "act": "none", "room": 5}})
+        assert press(1, "down")[0] == 200
+        assert pads()["room"] == 5
+        assert press(1, "up")[0] == 200
+        assert pads()["room"] == RESTORED, pads()["room"]
+
+
 def t_hold_pad_press_is_400():
     with Restore():
         with_pads({0: {"name": "St", "act": "strobe"}})

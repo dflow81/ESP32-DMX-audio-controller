@@ -36,7 +36,12 @@ bool padLit(int n);
 bool padLightLocked();
 // Set by mqtt.cpp: sends the room light value (0…100); nullptr = MQTT off.
 // Called while the StateLock is held → must only note the value.
-extern void (*padRoomHook)(int brightness);
+// Room light command for MQTT: 0…100 = brightness, | PAD_ROOM_SNAPSHOT = HA takes a snapshot
+// of the lamps first; PAD_ROOM_RESTORE = back to that snapshot
+#define PAD_ROOM_SNAPSHOT 0x100
+#define PAD_ROOM_RESTORE  0x200
+#define PAD_ROOM_RESTORED (-2)   // state.lastRoomSent after a restore
+extern void (*padRoomHook)(int cmd);
 
 // Hold pad n: PAD_DOWN on press, PAD_KEEP every 250 ms while pressed, PAD_UP on release.
 // The state before the first held pad is restored on release or after 600 ms without keepalive.

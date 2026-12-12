@@ -240,6 +240,10 @@ Assistant (topic `<MQTT topic>/room`, e.g. `dmxcontroller/room`, payload `{"brig
 3. In Home Assistant: *Settings → Automations → New automation → ⋮ → Edit in YAML*, paste it, replace
    `light.wohnzimmer` with your own lamps, save.
 
+**Back to the state before:** on the first dimming Home Assistant remembers the state of the lamps.
+Tap the lit pad **again** (or release a hold pad) and the lamps return to exactly that state; the
+footer then shows "restored". If you set up the automation before this feature, paste it once again.
+
 The message is not retained: when Home Assistant restarts it does not repeat old commands. More:
 [Room light via Home Assistant](../home-assistant-raumlicht.md) (German).
 
