@@ -12,7 +12,7 @@ er vorher am Schalter oder in Home Assistant eingestellt wurde. Wechselst du dir
 Raumlicht-Taste zur nächsten, bleibt die erste Momentaufnahme gültig.
 
 **Einrichten:** In Home Assistant unter *Einstellungen → Automationen → Neue Automation →
-⋮ → In YAML bearbeiten* den folgenden Text einfügen, `light.wohnzimmer` (zweimal bzw. dreimal)
+⋮ → In YAML bearbeiten* den folgenden Text einfügen, alle drei `light.wohnzimmer`
 durch die eigenen Lampen ersetzen und speichern. Wurde das MQTT-Topic im Controller geändert,
 auch `topic` anpassen.
 
