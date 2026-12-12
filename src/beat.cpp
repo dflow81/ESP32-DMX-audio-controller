@@ -27,6 +27,7 @@
 // Beat clock
 #define PHASE_GAIN  0.2f   // how strongly an onset near the expected beat pulls the clock
 #define FREQ_GAIN   0.02f  // … and corrects the tempo (the autocorrelation resolves only ~0.5 %)
+#define PHASE_LOST_MS 2000     // comb phase disagrees this long → the clock jumps to it
 #define PHASE_WIN   0.2f   // onsets within ±20 % of a period count for the phase
 #define ONSET_DELAY_MS 8.0 // an onset peak is seen this long after the attack (step end)
 
@@ -37,7 +38,7 @@
 #define GROOVE_BPM_MIN 115
 #define GROOVE_BPM_MAX 150
 #define GROOVE_MEMORY_MS 60000  // the groove must have run this recently before the break
-#define DROP_BREAK_MIN_MS 1500  // no kick this long = breakdown …
+#define DROP_BREAK_MIN_BEATS 8  // no kick for 2 bars = breakdown (a stop bar or fill is shorter) …
 #define DROP_BREAK_MAX_MS 30000 // … longer = music was off
 #define DROP_ARM_KICKS 4        // the drop may come on one of the first kicks after the break
 #define DROP_KICK_STRENGTH 0.7  // drop kick ≥ 70 % of a groove kick
@@ -92,6 +93,8 @@ struct BeatTracker::Impl {
     bool sure;
     int sureCount;               // consecutive estimates above TEMPO_SURE
     double period;               // ms per beat (sure)
+    double refPeriod;            // tempo from the estimate: the phase loop stays within ±2 %
+    uint32_t phaseOffSince;      // the comb has disagreed with the clock's phase since (0 = agrees)
     double candPeriod;           // a different tempo that currently wins …
     uint32_t candSince;          // … since
 
@@ -117,6 +120,10 @@ struct BeatTracker::Impl {
     uint32_t grooveMs;           // last time the groove was confirmed
     double grooveKickAvg;        // kick energy at report time during the groove
     int armedKicks;
+    bool dropEval, dropHadPrev;  // a kick waits for its strength (next step) …
+    uint32_t dropPrevKick, dropKickMs;
+    double dropKickE;
+    bool silenceInBreak;         // silence (all bands below the gates ≥ 300 ms) since the last kick
     uint32_t lastDropMs;
     bool anyDrop;
 
@@ -160,6 +167,8 @@ struct BeatTracker::Impl {
         period = 0;
         candPeriod = 0;
         candSince = 0;
+        refPeriod = 0;
+        phaseOffSince = 0;
         nextBeat = 0;
         lastBeatOut = -1;
         pendingBeat = -1;
@@ -170,6 +179,10 @@ struct BeatTracker::Impl {
         clearGroove();
         grooveKickAvg = 0;
         armedKicks = 0;
+        dropEval = dropHadPrev = false;
+        dropPrevKick = dropKickMs = 0;
+        dropKickE = 0;
+        silenceInBreak = false;
         lastDropMs = 0;
         anyDrop = false;
     }
@@ -202,9 +215,20 @@ struct BeatTracker::Impl {
 
     // On every kick: arm after a breakdown that followed the groove; the first strong kick of
     // the first few is the drop. A drop uses the groove up (the next one needs a new groove).
+    // The kick is reported on its rise: its strength is judged one step later (larger value)
+    void armDrop(uint32_t now, uint32_t prevKick, bool hadPrev, double kickE) {
+        dropEval = true;
+        dropPrevKick = prevKick;
+        dropHadPrev = hadPrev;
+        dropKickE = kickE;
+        dropKickMs = now;
+    }
+
     bool checkDrop(uint32_t now, uint32_t prevKick, bool hadPrev, double kickE) {
         uint32_t since = hadPrev ? now - prevKick : 0;
-        bool afterBreak = hadPrev && since >= DROP_BREAK_MIN_MS && since <= DROP_BREAK_MAX_MS;
+        // A pause between songs is no breakdown: there the other bands fall silent too
+        bool afterBreak = hadPrev && sure && since >= DROP_BREAK_MIN_BEATS * period &&
+                          since <= DROP_BREAK_MAX_MS && !silenceInBreak;
         if (afterBreak) {
             uint32_t breakStart = now - since;
             armedKicks = grooveSeen && grooveMs + GROOVE_MEMORY_MS > breakStart ? DROP_ARM_KICKS : 0;
@@ -287,6 +311,9 @@ struct BeatTracker::Impl {
         bool shape = perBinKick > perBinSnare * 6.0;
         bool gapOk = !anyKick || in.nowMs - lastKickMs >= KICK_GAP_MS;
         kAvg += (k[0] - kAvg) / 86.0;   // ~1 s
+        // No kick for a while (music got quieter, breakdown): forget the kick level quickly
+        // (−6 dB in ~0.8 s), so quieter kicks count again; regular kicks (even on 1+3) keep it
+        if (anyKick && in.nowMs - lastKickMs > 1200) kickPeakAvg *= 0.99;
         // Strength of the kick that started in the last steps: its peak
         if (inKick) {
             if (k[0] > curPeak) curPeak = k[0];
@@ -352,6 +379,7 @@ struct BeatTracker::Impl {
         if (sameTempo(p, period)) return;
         DBG("K %6u kick run switch %.1f -> %.1f\n", now, 60000 / period, 60000 / p);
         period = p;
+        refPeriod = p;
         candPeriod = 0;
         alignToLastPeak(now);
     }
@@ -425,8 +453,10 @@ struct BeatTracker::Impl {
             if (sureCount >= 3 && kicksSeen >= 4) startClock(cand, now);
             return;
         }
+        checkPhase(now);
         if (conf < TEMPO_SURE * 0.5) { candPeriod = 0; return; }   // no clear rhythm: keep the tempo
         if (fabs(cand - period) / period < 0.04) {
+            if (conf >= TEMPO_SURE) refPeriod = cand;
             // same tempo: the phase loop fine-tunes the period (the lag estimate is too coarse)
             candPeriod = 0;
             return;
@@ -446,6 +476,7 @@ struct BeatTracker::Impl {
             candSince = now;
         } else if (now - candSince >= SWITCH_MS) {
             period = cand;
+            refPeriod = cand;
             candPeriod = 0;
             alignToLastPeak(now);
         }
@@ -455,6 +486,7 @@ struct BeatTracker::Impl {
     void startClock(double p, uint32_t now) {
         sure = true;
         period = p;
+        refPeriod = p;
         candPeriod = 0;
         alignToLastPeak(now);
     }
@@ -505,6 +537,36 @@ struct BeatTracker::Impl {
         nextBeat = nb;
     }
 
+    // Re-acquire: while kicks play, the comb over the onset curve must agree with the clock's
+    // phase. If it points elsewhere for PHASE_LOST_MS (next song, crossfade, the clock slipped
+    // half a beat), the clock jumps to it. The phase loop alone only sees ±PHASE_WIN.
+    // Regular kicks at the clock's tempo right now (bass notes counted as kicks are irregular)
+    bool steadyKicks(double now) {
+        return kickRunP > 0 && now - kickRunMs < SWITCH_MS && sameTempo(kickRunP, period);
+    }
+
+    // Kicks on at least 2 of the last 8 clock beats (rock, pop, 1+3 too; not in a breakdown)
+    bool kicksOnGrid() {
+        if (beatKickN < 8) return true;
+        int n = 0;
+        for (int i = 1; i <= 8; i++) n += beatKick[(beatKickPos - i + GROOVE_BEATS) % GROOVE_BEATS];
+        return n >= 2;
+    }
+
+    void checkPhase(uint32_t now) {
+        if (!steadyKicks(now)) { phaseOffSince = 0; return; }
+        double e = fmod(combPhase(now) - nextBeat, period);
+        if (e > period / 2) e -= period;
+        if (e < -period / 2) e += period;
+        if (fabs(e) <= PHASE_WIN * period) { phaseOffSince = 0; return; }
+        if (phaseOffSince == 0) phaseOffSince = now;
+        else if (now - phaseOffSince >= PHASE_LOST_MS) {
+            DBG("R %6u re-acquire phase, off by %.0f ms\n", now, e);
+            alignToLastPeak(now);
+            phaseOffSince = 0;
+        }
+    }
+
     // An onset peak near an expected beat pulls the clock (sanft)
     void onPeak(double t, float v) {
         if (!sure) return;
@@ -513,8 +575,15 @@ struct BeatTracker::Impl {
             double e = t - c;
             if (fabs(e) < PHASE_WIN * period) {
                 float w = onsetRef > 0 ? fminf(1.0f, v / onsetRef) : 1.0f;
-                nextBeat += PHASE_GAIN * w * e;
-                period += FREQ_GAIN * w * e;   // persistent offset = tempo slightly off
+                // without kicks on the beats (breakdown) the clock mostly keeps its phase
+                bool locked = kicksOnGrid();
+                nextBeat += (locked ? PHASE_GAIN : PHASE_GAIN * 0.1) * w * e;
+                // Persistent offset = tempo slightly off. Only while kicks sit on the beats (a
+                // breakdown with a rolling bass must not drag the tempo), within ±2 % of the estimate
+                if (locked) {
+                    period += FREQ_GAIN * w * e;
+                    period = fmin(fmax(period, refPeriod * 0.98), refPeriod * 1.02);
+                }
                 return;
             }
         }
@@ -549,6 +618,13 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
     s.stepNo++;
     s.pickPeak(o, now);
 
+    // Drop: the kick of the previous step, with its strength now known
+    if (s.dropEval) {
+        s.dropEval = false;
+        out.drop = s.checkDrop(s.dropKickMs, s.dropPrevKick, s.dropHadPrev, fmax(s.dropKickE, in.kickRaw));
+        s.silenceInBreak = false;
+    }
+
     // Kicks
     uint32_t prevKick = s.lastKickMs;
     bool hadPrev = s.anyKick;
@@ -557,13 +633,14 @@ BeatOutput BeatTracker::process(const BeatInput &in) {
         s.kicksSeen++;
         s.kickTempo(now, prevKick, hadPrev);
         s.kickRun(now, prevKick, hadPrev);
-        out.drop = s.checkDrop(now, prevKick, hadPrev, in.kickRaw);
+        s.armDrop(now, prevKick, hadPrev, in.kickRaw);
     }
 
     // Stop rules: silence (all bands below the gates) or a breakdown that is too long
     bool quiet = in.kickRaw < in.kickGate && in.snareRaw < in.snareGate && in.hihatRaw < in.hihatGate;
     if (quiet && !s.silent) { s.silent = true; s.silentSince = now; }
     if (!quiet) s.silent = false;
+    if (s.silent && now - s.silentSince >= 300) s.silenceInBreak = true;
     bool rhythm = s.sure || s.kickBpm > 0;
     if (rhythm && ((s.silent && now - s.silentSince >= SILENCE_STOP_MS) ||
                    (s.anyKick && now - s.lastKickMs >= NO_KICK_STOP_MS))) {

@@ -295,6 +295,46 @@ static void drops() {
     }
 }
 
+// ---------------- final review ----------------
+// The clock finds the beat again when the music is off its phase (next song, crossfade)
+static void reacquire() {
+    for (const char *n : {"song_gap_128_50", "song_crossfade_128_50"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        double b1 = sig.truth.breakMs[1];
+        Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, b1 + 8000);
+        printf("  %-22s second song recall %.3f precision %.3f\n", n, m.recall(), m.precision());
+        CHECK(m.recall() >= 0.9 && m.precision() >= 0.9, "%s second song %.3f/%.3f", n, m.recall(), m.precision());
+    }
+    Signal sig = synth("rolling_bass_break");
+    Run r = analyse(sig);
+    Match m = beatMatch(sig, r);
+    printf("  %-22s recall %.3f precision %.3f bpm %.1f\n", "rolling_bass_break", m.recall(), m.precision(), bpmAtEnd(r));
+    // ≥ 0.8: bass notes in the breakdown are counted as kicks (review I4, deferred), so the drop
+    // is not seen and the clock re-finds the phase only ~4 s after the kicks return
+    CHECK(m.recall() >= 0.8 && m.precision() >= 0.8, "rolling_bass_break %.3f/%.3f", m.recall(), m.precision());
+    CHECK(fabs(bpmAtEnd(r) - 128) <= 1, "rolling_bass_break bpm %.1f", bpmAtEnd(r));
+}
+
+// No drops outside EDM breakdowns: discofox stop bar, pop fill, pause between songs
+static void no_false_drops() {
+    for (const char *n : {"discofox_stop", "pop4_fill", "song_gap_128_50", "song_crossfade_128_50"}) {
+        Run r = analyse(synth(n));
+        printf("  %-22s drops %d\n", n, (int)r.drops.size());
+        CHECK(r.drops.empty(), "%s drops %d", n, (int)r.drops.size());
+    }
+}
+
+// Quieter music: kicks are still detected (not after a 30 s reset)
+static void quieter() {
+    Signal sig = synth("volume_50");
+    Run r = analyse(sig);
+    double ch = sig.truth.breakMs[0];
+    Match m = match(r.kicks, sig.truth.kicksMs, KICK_SHIFT, 50, ch + 2000);
+    printf("  volume_50              kicks after change recall %.3f precision %.3f\n", m.recall(), m.precision());
+    CHECK(m.recall() >= 0.95, "volume_50 kick recall %.3f", m.recall());
+}
+
 static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
     analyse(synth(n));
@@ -313,6 +353,9 @@ static Test tests[] = {
     {"noise_beats", noise_beats},
     {"latency", latency},
     {"drops", drops},
+    {"reacquire", reacquire},
+    {"no_false_drops", no_false_drops},
+    {"quieter", quieter},
     {"debug_kicks", debug_kicks},   // only when named
     {"debug_run", debug_run},
 };

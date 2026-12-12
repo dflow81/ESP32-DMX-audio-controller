@@ -296,6 +296,52 @@ Signal synth(const char *name) {
         for (auto &v : y.s) v += 3000 * rnd();
         return finish(y, 0);
     }
+    // --- from the final review: cases real music has ---
+    if (n == "discofox_stop") {   // discofox: kick 4/4, one stop bar before the refrain → no drop
+        double p = 60000.0 / 128;
+        for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 128, 0.6f, true);
+        y.pad(ms, 4 * p, 3000); ms += 4 * p; y.crash(ms, 6000);
+        for (int i = 0; i < 16; i++) ms = schlagerBar(y, ms, 128, 1.2f, true);
+        y.beats(0, ms, 128);
+        return finish(y, 128);
+    }
+    if (n == "pop4_fill") {   // pop 4/4, a bar of snare/tom fill without kick every 8 bars → no drop
+        double p = 60000.0 / 124;
+        for (int bar = 0; bar < 32; bar++) {
+            if (bar % 8 == 7) {
+                for (int s16 = 0; s16 < 16; s16++) {
+                    if (s16 % 2) y.tom(ms + s16 * p / 4, 12000); else y.snare(ms + s16 * p / 4, 10000);
+                }
+                ms += 4 * p;
+            } else ms = edmBar(y, ms, 124);
+        }
+        y.beats(0, ms, 124);
+        return finish(y, 124);
+    }
+    // Next song at the same tempo, phase shifted by half a beat: after a 1.5 s pause or gapless
+    if (n == "song_gap_128_50" || n == "song_crossfade_128_50") {
+        ms = edmBars(y, 0, 128, 16);
+        y.t.breakMs.push_back(ms);   // [end of song A, start of song B]
+        ms += (n == "song_gap_128_50" ? 1500 : 0) + 0.5 * 60000.0 / 128;
+        y.t.breakMs.push_back(ms);
+        y.ensure(ms);
+        ms = edmBars(y, ms, 128, 24);
+        return finish(y, 128);
+    }
+    if (n == "volume_50") {   // the music gets 6 dB quieter (DJ turns down) → kicks still detected
+        ms = edmBars(y, 0, 128, 16);
+        y.t.breakMs.push_back(ms);
+        ms = edmBars(y, ms, 128, 24, 0.5f);
+        return finish(y, 128);
+    }
+    if (n == "rolling_bass_break") {   // breakdown with a rolling 16th bass → clock keeps its tempo
+        double p = 60000.0 / 128;
+        ms = edmBars(y, 0, 128, 16);
+        for (int i = 0; i < 32 * 4; i++) if (i % 4) y.bass(ms + i * p / 4, p * 0.2, 49.0f, 12000);
+        ms = breakdown(y, ms, 128, 8, true);
+        ms = edmBars(y, ms, 128, 16);
+        return finish(y, 128);
+    }
     return Signal();
 }
 
@@ -303,6 +349,7 @@ const std::vector<const char *> &synthNames() {
     static const std::vector<const char *> names = {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
-        "tempo_change", "start_from_silence", "music_stops", "noise_only"};
+        "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break"};
     return names;
 }
