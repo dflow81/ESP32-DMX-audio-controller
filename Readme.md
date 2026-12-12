@@ -77,7 +77,9 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 - **Vorlagen** für typische Fixture‑Belegungen (RGB, RGBW, PAR, Spot, Wash)
 - Optionaler **Passwortschutz** für die gesamte Oberfläche
 - **OLED‑Display** (IP, BPM, Effekt, Status) mit Einbrennschutz
-- **Taster / Fußschalter** für Strobe, Blackout, Nebel, Tap und nächstes Preset
+- **Taster / Fußschalter** (bis zu 8): Strobe, Blackout, Nebel, Tap, Presets blättern, Blitz,
+  Auto‑Show oder eine Taste der Tasten‑Seite
+- **Pins in der Oberfläche einstellbar** (Mikrofon, DMX, Display, Taster) – auch für andere ESP32‑Boards
 
 ### 🌐 Netzwerk & Integration
 - WLAN mit automatischem Hotspot und Wiederverbinden im Hintergrund
@@ -102,6 +104,10 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 Schaltplan, Platinenlayout und 3D‑Ansichten liegen im Ordner [`PCB/`](PCB/).
 
 ### Pinbelegung
+Ab Werk gilt diese Belegung. Unter **System → Anschlüsse (Pins)** lässt sie sich ändern, ohne die
+Firmware neu zu bauen (Display und Taster sind dort auch abschaltbar bzw. frei belegbar, siehe
+[Handbuch 9.8](docs/manual/Handbuch.md#98-anschlüsse-pins)).
+
 | Funktion | GPIO |
 |---|---|
 | I2S WS (LRCL) | 5 |
@@ -170,7 +176,7 @@ Danach weiter mit Schritt 3.
 > Für die Bedienung lässt sich dort außerdem ein Passwortschutz einschalten.
 > Fremde Webseiten können den Controller nicht steuern: API‑Aufrufe brauchen den Header `X-DMX`,
 > den nur die eigenen Seiten mitsenden (eigene Skripte z. B. mit `curl -H "X-DMX: 1" …`).
-> **Passwort vergessen?** Beim Einschalten den Tap‑Taster (GPIO 14) gedrückt halten – das schaltet
+> **Passwort vergessen?** Beim Einschalten einen Tap‑Taster (ab Werk GPIO 14) gedrückt halten – das schaltet
 > den Passwortschutz aus und setzt Update‑ und Hotspot‑Passwort auf Werkseinstellung zurück.
 
 ---
@@ -218,6 +224,7 @@ Auf der Seite **System** einen Controller als **Master**, die anderen als **Slav
 | `src/dmx.cpp` | DMX‑Ausgabe (eigener Task), Übergänge, Moving‑Head‑Bewegung |
 | `src/state.cpp` | Zustand, Speichern/Laden im NVS, Presets, Backup |
 | `src/pads.cpp` | Tasten‑Seite: Belegung, Einrasten/Halten, Raumlicht |
+| `src/pins.cpp` | Pin‑Belegung: Werkseinstellung, Prüfung, Notausgang |
 | `src/web*.cpp` | Webserver, WebSocket und Web‑API |
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW‑Synchronisation / MQTT & Home Assistant |
@@ -225,7 +232,8 @@ Auf der Seite **System** einen Controller als **Master**, die anderen als **Slav
 | `src/github_update.cpp` | Update direkt von GitHub (Update‑Modus nach Neustart) |
 | `data/` | Web‑Oberfläche (HTML, CSS, JavaScript, Übersetzungen) |
 | `docs/manual/` | Handbuch (Deutsch/Englisch) mit Screenshots |
-| `tools/test_pads.py` | Gerätetests der Tasten‑Seite (laufen gegen einen echten Controller) |
+| `tools/test_pads.py`, `tools/test_pins.py` | Gerätetests (laufen gegen einen echten Controller) |
+| `tools/pins_test.cpp` | Tests der Pin‑Prüfung auf dem PC (g++) |
 
 Die Arbeit ist auf beide Kerne verteilt: **Core 0** übernimmt WLAN, Audio‑Analyse und Display,
 **Core 1** DMX‑Ausgabe, Webserver und Effekte.

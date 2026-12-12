@@ -3,8 +3,9 @@
 [Deutsch](Handbuch.md) | **English**
 
 This manual explains how to use the web interface, page by page, from the first start to the
-Home Assistant connection. Hardware, pinout and firmware installation are in the
-[README](../../Readme.en.md).
+Home Assistant connection. Hardware, factory pinout and firmware installation are in the
+[README](../../Readme.en.md); the pins can be changed under *System → Connections (pins)*
+(→ [9.8](#98-connections-pins)).
 
 ## Contents
 
@@ -347,8 +348,9 @@ for the update login (not needed via the hotspot).
   and backup then use this password as well.
 - **Update and hotspot password:** factory defaults `admin` / `dmxupdate` and `12345678` – please
   change them. The update password also applies to uploads from PlatformIO.
-- **Forgot the password?** Hold the **tap button** (GPIO 14) while powering on: password protection is
-  off, update and hotspot passwords are back to the factory defaults.
+- **Forgot the password?** Hold a **tap button** (factory setting GPIO 14) while powering on: password
+  protection is off, update and hotspot passwords are back to the factory defaults
+  (→ [emergency reset](#emergency-reset-forgotten-password)).
 
 ### 9.3 Schedule
 
@@ -390,9 +392,31 @@ Home Assistant finds the controller automatically and creates:
 
 - **Turn display off after …:** protects the OLED from burn‑in; it is dimmed after half the time.
   Music, interaction or a button wake it up.
-- **Buttons / footswitch:** overview of the connections (→ [chapter 11](#11-buttons-and-footswitches)).
 - **Version:** installed firmware and interface, **Check for updates**.
 - **Delete saved Wi‑Fi:** the controller then restarts with its hotspot.
+
+### 9.8 Connections (pins)
+
+Set which GPIOs the microphone, DMX module, display and buttons are connected to – useful for a
+different ESP32 board or your own circuit board. The factory layout is the one in the
+[README](../../Readme.en.md#pinout).
+
+![Connections (pins)](img/en/system-pins.png)
+
+- **Microphone (I2S):** WS, SCK and SD of the microphone.
+- **DMX:** **TX** to the DI input of the RS485 module, **Enable** to DE/RE. A MAX485 always needs
+  Enable; “none” only for modules that switch the direction by themselves.
+- **Display present:** off if no OLED is connected – SDA and SCL are then free, e.g. for buttons.
+- **Buttons:** up to 8, each with pin and function (→ [chapter 11](#11-buttons-and-footswitches)).
+
+Only pins that are safe to use on the ESP32 are offered (4, 5, 13, 14, 16–19, 21–23, 25–27, 32, 33;
+with PSRAM without 16/17). GPIO 34–39 can only be inputs: they are offered only for microphone SD and
+buttons and need a pull‑up resistor there. A pin used twice is marked red and **Save pins** is disabled.
+
+**Save pins** restarts the controller (the lights go off briefly); it asks for the update login, via
+the hotspot it works without. **Reset pins to factory** restores the factory layout. A backup contains
+the pins, but on restore the device keeps its own – so a backup from a differently wired controller
+does no harm.
 
 ---
 
@@ -420,15 +444,30 @@ Settings are kept across updates.
 
 ## 11. Buttons and footswitches
 
-Optional buttons or footswitches are each connected between GPIO and GND (no resistors needed):
+Up to 8 optional buttons or footswitches are each connected between GPIO and GND (no resistors
+needed; on GPIO 34–39 add a pull‑up resistor, e.g. 10 kΩ to 3.3 V). Pin and function are set under
+*System → Connections (pins)* (→ [9.8](#98-connections-pins)).
 
-| GPIO | Function |
+| Function | Effect |
 |---|---|
-| 25 | Strobe (hold) |
-| 26 | Blackout on/off |
-| 27 | Fog (hold) |
-| 14 | Tap tempo (held while powering on: reset passwords) |
-| 13 | Next preset |
+| Strobe (hold) | strobe while held |
+| Blackout on/off | toggles blackout |
+| Fog (hold) | fog while held |
+| Tap tempo | tap in the tempo |
+| Next / previous preset | steps through the presets |
+| Flash (hold) | all lamps white while held |
+| Auto show on/off | toggles the auto show |
+| Pad (Pads page) | triggers pad 1–16 of the [Pads page](#4-pads--moods-at-the-push-of-a-button); hold pads act while held |
+
+Factory setting: 25 strobe, 26 blackout, 27 fog, 14 tap tempo, 13 next preset.
+
+#### Emergency reset (forgotten password)
+
+Holding a button with the function **Tap tempo** (not on GPIO 34–39) while powering on turns password
+protection off and resets the update and hotspot passwords to the factory defaults. If there is no such
+button, GPIO 14 is used – but only if GPIO 14 is not otherwise in use. The page shows which pin is the
+emergency reset and warns if there is none. Without one, use the hotspot: **Reset pins to factory**
+there – then GPIO 14 is the tap button again.
 
 ---
 
@@ -443,5 +482,6 @@ Optional buttons or footswitches are each connected between GPIO and GND (no res
 | **Lights change by themselves** | Auto show, cue list, standby, drop preset or schedule are active. |
 | **Pads don't switch the lights** | Notice on the Pads page: lights are controlled from outside (sync slave or Art‑Net/sACN). If the preset is missing (⚠), assign the pad again. |
 | **Room light does not react** | Footer of the Pads page: "MQTT connected"? In Home Assistant use *MQTT → Listen to a topic* on `dmxcontroller/room` and check the automation. |
-| **Forgot the password** | Hold the tap button (GPIO 14) while powering on. |
+| **Forgot the password** | Hold a tap button while powering on (factory setting GPIO 14, → [emergency reset](#emergency-reset-forgotten-password)). |
+| **After changing pins: no sound, no DMX or display dark** | Compare the layout under *System → Connections (pins)* with the wiring, or **Reset pins to factory**. The web interface stays reachable even with wrong pins. |
 | **Notice "saving failed"** | The controller retries automatically. If it stays, download a backup. |

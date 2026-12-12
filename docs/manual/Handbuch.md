@@ -3,8 +3,9 @@
 **Deutsch** | [English](Manual.en.md)
 
 Dieses Handbuch erklärt die Bedienung über die Web‑Oberfläche – Seite für Seite, vom ersten Start
-bis zur Anbindung an Home Assistant. Aufbau, Pinbelegung und Installation der Firmware stehen in der
-[README](../../Readme.md).
+bis zur Anbindung an Home Assistant. Aufbau, Pinbelegung ab Werk und Installation der Firmware stehen
+in der [README](../../Readme.md); die Pins lassen sich unter *System → Anschlüsse (Pins)* ändern
+(→ [9.8](#98-anschlüsse-pins)).
 
 ## Inhalt
 
@@ -351,8 +352,9 @@ WLANs fragt der Browser nach dem Update‑Login (über den Hotspot geht es ohne)
   Passwort; Update und Backup nutzen dann dieses Passwort.
 - **Update‑ und Hotspot‑Passwort:** ab Werk `admin` / `dmxupdate` und `12345678` – bitte ändern.
   Das Update‑Passwort gilt auch für den Upload aus PlatformIO.
-- **Passwort vergessen?** Beim Einschalten den **Tap‑Taster** (GPIO 14) gedrückt halten: Der
-  Passwortschutz ist aus, Update‑ und Hotspot‑Passwort sind wieder ab Werk.
+- **Passwort vergessen?** Beim Einschalten einen **Tap‑Taster** (ab Werk GPIO 14) gedrückt halten:
+  Der Passwortschutz ist aus, Update‑ und Hotspot‑Passwort sind wieder ab Werk
+  (→ [Notausgang](#notausgang-passwort-vergessen)).
 
 ### 9.3 Zeitplan
 
@@ -395,9 +397,32 @@ Home Assistant findet den Controller automatisch und legt an:
 
 - **Display ausschalten nach …:** schützt das OLED vor dem Einbrennen; nach der halben Zeit wird es
   gedimmt. Musik, Bedienung oder ein Taster wecken es wieder.
-- **Taster / Fußschalter:** Übersicht der Anschlüsse (→ [Kapitel 11](#11-taster-und-fußschalter)).
 - **Version:** installierte Firmware und Oberfläche, **Nach Updates suchen**.
 - **Gespeichertes WLAN löschen:** der Controller startet danach mit seinem Hotspot.
+
+### 9.8 Anschlüsse (Pins)
+
+Hier stellst du ein, an welchen GPIOs Mikrofon, DMX‑Modul, Display und Taster hängen – nützlich für
+ein anderes ESP32‑Board oder eine eigene Platine. Ab Werk gilt die Belegung aus der
+[README](../../Readme.md#pinbelegung).
+
+![Anschlüsse (Pins)](img/de/system-pins.png)
+
+- **Mikrofon (I2S):** WS, SCK und SD des Mikrofons.
+- **DMX:** **TX** an den Eingang DI des RS485‑Moduls, **Enable** an DE/RE. Ein MAX485 braucht Enable
+  immer; „keiner“ nur für Module, die die Senderichtung selbst umschalten.
+- **Display vorhanden:** aus, wenn kein OLED angeschlossen ist – dann sind SDA und SCL frei, z. B. für Taster.
+- **Taster:** bis zu 8, je Pin und Funktion (→ [Kapitel 11](#11-taster-und-fußschalter)).
+
+Angeboten werden nur Pins, die beim ESP32 gefahrlos nutzbar sind (4, 5, 13, 14, 16–19, 21–23, 25–27,
+32, 33; mit PSRAM ohne 16/17). GPIO 34–39 können nur Eingang sein: Sie stehen nur für Mikrofon‑SD und
+Taster zur Wahl und brauchen dort einen Pull‑up‑Widerstand. Ist ein Pin doppelt belegt, wird er rot
+markiert und **Pins speichern** ist gesperrt.
+
+**Pins speichern** startet den Controller neu (das Licht ist kurz aus); es fragt nach dem Update‑Login,
+über den Hotspot geht es ohne. **Pins auf Werkseinstellung** stellt die Belegung ab Werk wieder her.
+Ein Backup enthält die Pins, beim Wiederherstellen behält das Gerät aber seine eigenen – ein Backup
+von einem anders verdrahteten Controller schadet also nicht.
 
 ---
 
@@ -425,16 +450,30 @@ Einstellungen bleiben bei Updates erhalten.
 
 ## 11. Taster und Fußschalter
 
-Optional lassen sich Taster oder Fußschalter anschließen, jeweils zwischen GPIO und GND
-(keine Widerstände nötig):
+Optional lassen sich bis zu 8 Taster oder Fußschalter anschließen, jeweils zwischen GPIO und GND
+(keine Widerstände nötig; an GPIO 34–39 einen Pull‑up‑Widerstand, z. B. 10 kΩ nach 3,3 V).
+Pin und Funktion stellst du unter *System → Anschlüsse (Pins)* ein (→ [9.8](#98-anschlüsse-pins)).
 
-| GPIO | Funktion |
+| Funktion | Wirkung |
 |---|---|
-| 25 | Strobe (halten) |
-| 26 | Blackout an/aus |
-| 27 | Nebel (halten) |
-| 14 | Tap‑Tempo (beim Einschalten gehalten: Passwörter zurücksetzen) |
-| 13 | Nächstes Preset |
+| Strobe (halten) | Strobe, solange gedrückt |
+| Blackout an/aus | schaltet Blackout um |
+| Nebel (halten) | Nebel, solange gedrückt |
+| Tap‑Tempo | Tempo eintippen |
+| Nächstes / vorheriges Preset | blättert durch die Presets |
+| Blitz (halten) | alle Lampen weiß, solange gedrückt |
+| Auto‑Show an/aus | schaltet die Auto‑Show um |
+| Taste (Tasten‑Seite) | löst Taste 1–16 der [Tasten‑Seite](#4-tasten--stimmungen-auf-knopfdruck) aus; Halte‑Tasten wirken, solange gedrückt |
+
+Ab Werk: 25 Strobe, 26 Blackout, 27 Nebel, 14 Tap‑Tempo, 13 nächstes Preset.
+
+#### Notausgang (Passwort vergessen)
+
+Wer beim Einschalten einen Taster mit Funktion **Tap‑Tempo** gedrückt hält (nicht an GPIO 34–39),
+schaltet den Passwortschutz aus und setzt Update‑ und Hotspot‑Passwort auf Werkseinstellung zurück.
+Gibt es keinen solchen Taster, gilt GPIO 14 – aber nur, wenn GPIO 14 sonst nicht belegt ist. Die Seite
+zeigt, welcher Pin der Notausgang ist, und warnt, wenn es keinen gibt. Ohne Notausgang hilft der
+Hotspot: dort **Pins auf Werkseinstellung** – dann ist GPIO 14 wieder der Tap‑Taster.
 
 ---
 
@@ -449,5 +488,6 @@ Optional lassen sich Taster oder Fußschalter anschließen, jeweils zwischen GPI
 | **Licht wechselt von selbst** | Auto‑Show, Cue‑Liste, Standby, Drop‑Preset oder Zeitplan sind aktiv. |
 | **Tasten schalten kein Licht** | Hinweis auf der Tasten‑Seite: Licht wird von außen gesteuert (Sync‑Slave oder Art‑Net/sACN). Fehlt das Preset (⚠), die Taste neu belegen. |
 | **Raumlicht reagiert nicht** | Fußzeile der Tasten‑Seite: „MQTT verbunden“? In Home Assistant unter *MQTT → Auf Topic hören* `dmxcontroller/room` beobachten und die Automation prüfen. |
-| **Passwort vergessen** | Beim Einschalten den Tap‑Taster (GPIO 14) halten. |
+| **Passwort vergessen** | Beim Einschalten einen Tap‑Taster halten (ab Werk GPIO 14, → [Notausgang](#notausgang-passwort-vergessen)). |
+| **Nach Pin‑Änderung: kein Ton, kein DMX oder Display dunkel** | Belegung unter *System → Anschlüsse (Pins)* mit der Verdrahtung vergleichen oder **Pins auf Werkseinstellung**. Die Web‑Oberfläche bleibt auch bei falschen Pins erreichbar. |
 | **Hinweis „Speichern fehlgeschlagen“** | Der Controller versucht es automatisch erneut. Bleibt der Hinweis, ein Backup herunterladen. |

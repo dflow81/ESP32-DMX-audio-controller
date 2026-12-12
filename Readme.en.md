@@ -77,7 +77,9 @@ More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 - **Templates** for typical fixture layouts (RGB, RGBW, PAR, spot, wash)
 - Optional **password protection** for the whole interface
 - **OLED display** (IP, BPM, effect, status) with burn‑in protection
-- **Buttons / footswitch** for strobe, blackout, fog, tap and next preset
+- **Buttons / footswitch** (up to 8): strobe, blackout, fog, tap, step presets, flash, auto show or a
+  pad of the Pads page
+- **Pins configurable in the interface** (microphone, DMX, display, buttons) – also for other ESP32 boards
 
 ### 🌐 Network & integration
 - Wi‑Fi with automatic hotspot and background reconnect
@@ -102,6 +104,10 @@ More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 Schematic, PCB layout and 3D views are in the [`PCB/`](PCB/) folder.
 
 ### Pinout
+This is the factory layout. It can be changed under **System → Connections (pins)** without rebuilding
+the firmware (the display can be switched off there and buttons assigned freely, see
+[manual 9.8](docs/manual/Manual.en.md#98-connections-pins)).
+
 | Function | GPIO |
 |---|---|
 | I2S WS (LRCL) | 5 |
@@ -168,7 +174,7 @@ Then continue with step 3.
 > Password protection for operation can also be enabled there.
 > Foreign web pages cannot control the controller: API calls need the header `X-DMX`, which only
 > its own pages send (your own scripts e.g. with `curl -H "X-DMX: 1" …`).
-> **Forgot the password?** Hold the tap button (GPIO 14) while powering on – this turns password
+> **Forgot the password?** Hold a tap button (factory setting GPIO 14) while powering on – this turns password
 > protection off and resets the update and hotspot passwords to the factory defaults.
 
 ---
@@ -216,6 +222,7 @@ On the **System** page set one controller as **master** and the others as **slav
 | `src/dmx.cpp` | DMX output (own task), transitions, moving head movement |
 | `src/state.cpp` | State, saving/loading in NVS, presets, backup |
 | `src/pads.cpp` | Pads page: assignment, latch/hold, room light |
+| `src/pins.cpp` | Pin layout: factory setting, validation, emergency reset |
 | `src/web*.cpp` | Web server, WebSocket and web API |
 | `src/netinput.cpp` | Art‑Net / sACN |
 | `src/sync.cpp` / `src/mqtt.cpp` | ESP‑NOW synchronization / MQTT & Home Assistant |
@@ -223,7 +230,8 @@ On the **System** page set one controller as **master** and the others as **slav
 | `src/github_update.cpp` | Update directly from GitHub (update mode after a restart) |
 | `data/` | Web interface (HTML, CSS, JavaScript, translations) |
 | `docs/manual/` | Manual (German/English) with screenshots |
-| `tools/test_pads.py` | Device tests for the pads page (run against a real controller) |
+| `tools/test_pads.py`, `tools/test_pins.py` | Device tests (run against a real controller) |
+| `tools/pins_test.cpp` | Tests of the pin validation on the PC (g++) |
 
 The work is split across both cores: **core 0** handles Wi‑Fi, audio analysis and the display,
 **core 1** DMX output, the web server and the effects.
