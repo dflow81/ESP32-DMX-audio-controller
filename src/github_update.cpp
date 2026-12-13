@@ -1,5 +1,7 @@
 // Update from GitHub: find the newest release and install it (firmware + web UI).
 // All network work runs in its own task, the web routes only start it and report its state.
+#include <memory>
+#include <new>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -211,7 +213,14 @@ static bool downloadAndWrite(const String &url, bool fs) {
     }
 
     WiFiClient *stream = http.getStreamPtr();
-    static uint8_t buf[2048];
+    const size_t BUF = 2048;   // on the heap only during the download (see partition_migrate.cpp)
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[BUF]);
+    if (!buf) {
+        setError(String(what) + ": kein Speicher");
+        Update.abort();
+        http.end();
+        return false;
+    }
     int done = 0;
     unsigned long lastData = millis();
     while (done < total) {
@@ -222,9 +231,9 @@ static bool downloadAndWrite(const String &url, bool fs) {
             delay(10);
             continue;
         }
-        int n = stream->readBytes(buf, min(avail, sizeof(buf)));
+        int n = stream->readBytes(buf.get(), min(avail, BUF));
         if (n <= 0) continue;
-        if (Update.write(buf, n) != (size_t)n) {
+        if (Update.write(buf.get(), n) != (size_t)n) {
             setError(String(what) + " schreiben: " + Update.errorString());
             Update.abort();
             http.end();

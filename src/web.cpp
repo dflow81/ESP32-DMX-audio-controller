@@ -1,3 +1,6 @@
+#include <deque>
+#include <lwip/tcp.h>
+#include <lwip/priv/tcpip_priv.h>
 #include "web.h"
 #include "web_util.h"
 #include "state.h"
@@ -44,16 +47,54 @@ static void computeFsEtag() {
     fsEtag = tag;
 }
 
+// At most this many files are sent at once; further requests wait (paused) instead of
+// failing. Each running file response holds ~5 KB of internal RAM – a browser opens
+// 6 connections per page, so two devices opening the page at once ran the RAM dry.
+// All of this runs in the web server task (handlers and disconnect callbacks).
+#define WEB_MAX_FILE_SENDS  3
+#define WEB_MAX_FILE_QUEUE 24
+struct QueuedFile {
+    AsyncWebServerRequestPtr req;
+    const char *path;   // string literals only
+    const char *type;
+};
+static std::deque<QueuedFile> fileQueue;
+static int fileSends = 0;
+
+static void startFileSend(AsyncWebServerRequest *req, const char *path, const char *type);
+
+static void fileSendDone() {
+    fileSends--;
+    while (fileSends < WEB_MAX_FILE_SENDS && !fileQueue.empty()) {
+        QueuedFile q = fileQueue.front();
+        fileQueue.pop_front();
+        if (auto r = q.req.lock()) startFileSend(r.get(), q.path, q.type);   // gone = client left
+    }
+}
+
+static void startFileSend(AsyncWebServerRequest *req, const char *path, const char *type) {
+    AsyncWebServerResponse *res = req->beginResponse(LittleFS, path, type);
+    res->addHeader("Cache-Control", "no-cache");
+    res->addHeader("ETag", fsEtag);
+    fileSends++;
+    req->onDisconnect(fileSendDone);   // the connection closes once the file is out
+    req->send(res);
+}
+
 static void sendWebFile(AsyncWebServerRequest *req, const char *path, const char *type) {
     if (req->hasHeader("If-None-Match") && req->header("If-None-Match") == fsEtag) {
         req->send(304);
         return;
     }
     if (!LittleFS.exists(path)) { req->send(404, "text/plain", "Datei fehlt - Dateisystem hochladen"); return; }
-    AsyncWebServerResponse *res = req->beginResponse(LittleFS, path, type);
-    res->addHeader("Cache-Control", "no-cache");
-    res->addHeader("ETag", fsEtag);
-    req->send(res);
+    if (fileSends < WEB_MAX_FILE_SENDS) { startFileSend(req, path, type); return; }
+    if (fileQueue.size() >= WEB_MAX_FILE_QUEUE) {
+        AsyncWebServerResponse *res = req->beginResponse(503, "text/plain", "busy");
+        res->addHeader("Retry-After", "1");
+        req->send(res);
+        return;
+    }
+    fileQueue.push_back({req->pause(), path, type});
 }
 
 void markConfigDirty() {
@@ -289,9 +330,41 @@ bool addressOk(AsyncWebServerRequest *req) {
 // Below this much free internal RAM new requests get a short 503: the Wi-Fi driver
 // sends from the same memory, and once it runs dry the radio goes silent
 // (see the link watchdog in wifi.cpp).
-#define WEB_MIN_INTERNAL_HEAP  20000
+#define WEB_MIN_INTERNAL_HEAP  12000
+
+// Each TCP connection may otherwise queue TCP_SND_BUF (5.7 KB) of unsent data, which the
+// Wi-Fi driver copies once more: a browser's 6 parallel downloads per device were enough
+// to run the internal RAM dry. lwIP lowers snd_buf on every write and raises it by what
+// gets acknowledged, so lowering it before the first write caps that connection for good.
+#define WEB_SND_BUF  (2 * TCP_MSS)
+
+struct SndBufCall {
+    struct tcpip_api_call_data call;   // must be first
+    AsyncClient *client;
+};
+
+// Runs in the lwIP thread: AsyncTCP clears the client's pcb there when the connection
+// dies, and the client itself is only deleted by the web task, which waits for this call.
+static err_t capSndBuf(struct tcpip_api_call_data *c) {
+    tcp_pcb *pcb = ((SndBufCall *)c)->client->pcb();
+    if (!pcb) return ERR_OK;
+    // Only fresh connections (nothing sent yet) – otherwise the bookkeeping would break
+    if (pcb->state == ESTABLISHED && pcb->snd_buf > WEB_SND_BUF && pcb->snd_buf == TCP_SND_BUF &&
+        !pcb->unsent && !pcb->unacked)
+        pcb->snd_buf = WEB_SND_BUF;
+    return ERR_OK;
+}
 
 void setupWeb() {
+    server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
+        if (req->client()) {
+            SndBufCall c;
+            c.client = req->client();
+            tcpip_api_call(capSndBuf, &c.call);
+        }
+        next();
+    });
+
     server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
         if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < WEB_MIN_INTERNAL_HEAP) {
             AsyncWebServerResponse *res = req->beginResponse(503, "text/plain", "busy");

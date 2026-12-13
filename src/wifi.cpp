@@ -178,8 +178,10 @@ void handleWiFi() {
         if (apActive && WiFi.softAPgetStationNum() == 0) stopAP();
         uint32_t gw = (uint32_t)WiFi.gatewayIP();
         if (gw && (!linkPing || gw != linkPingGw)) startLinkPing(gw);
-        if (pongSeen && now - lastPong > LINK_DEAD_MS) {
-            Serial.printf("WLAN: Router antwortet seit %lu s nicht → neu verbinden\n", (now - lastPong) / 1000);
+        // Signed: the ping task may set lastPong after "now" was read
+        long silent = (long)(now - lastPong);
+        if (pongSeen && silent > LINK_DEAD_MS) {
+            Serial.printf("WLAN: Router antwortet seit %ld s nicht → neu verbinden\n", silent / 1000);
             stopLinkPing();
             WiFi.disconnect();
             connectSTA();

@@ -11,6 +11,8 @@
 //     start and has to be uploaded again (the update page is part of the firmware).
 //
 // If power fails exactly while step 4 writes, the ESP32 no longer starts → USB.
+#include <memory>
+#include <new>
 #include <Arduino.h>
 #include <esp_flash.h>
 #include <esp_ota_ops.h>
@@ -57,10 +59,14 @@ static void moveToFirstSlot(const esp_partition_t *running) {
                   (unsigned)running->address, (unsigned)target->address);
     esp_ota_handle_t h;
     if (esp_ota_begin(target, OTA_SIZE_UNKNOWN, &h) != ESP_OK) return;
-    static uint8_t buf[4096];
-    for (uint32_t pos = 0; pos < running->size; pos += sizeof(buf)) {
-        if (esp_partition_read(running, pos, buf, sizeof(buf)) != ESP_OK ||
-            esp_ota_write(h, buf, sizeof(buf)) != ESP_OK) {
+    // Buffers only on the heap while needed: static ones would cost internal RAM for
+    // good, which the Wi-Fi driver lacks under load
+    const size_t BUF = 4096;
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[BUF]);
+    if (!buf) { esp_ota_abort(h); return; }
+    for (uint32_t pos = 0; pos < running->size; pos += BUF) {
+        if (esp_partition_read(running, pos, buf.get(), BUF) != ESP_OK ||
+            esp_ota_write(h, buf.get(), BUF) != ESP_OK) {
             esp_ota_abort(h);
             Serial.println("Partitionen: Kopieren fehlgeschlagen – Umstellung abgebrochen");
             return;
@@ -76,7 +82,9 @@ static void moveToFirstSlot(const esp_partition_t *running) {
 }
 
 void migratePartitionTable() {
-    static uint8_t current[PT_LEN];
+    std::unique_ptr<uint8_t[]> currentBuf(new (std::nothrow) uint8_t[PT_LEN]);
+    if (!currentBuf) return;
+    uint8_t *current = currentBuf.get();
     if (esp_flash_read(nullptr, current, PT_OFFSET, PT_LEN) != ESP_OK) return;
     if (memcmp(current, PARTITION_TABLE_WANTED, PT_LEN) == 0) return;   // already right
 
@@ -106,9 +114,11 @@ void migratePartitionTable() {
     os.region_protected = nullptr;
     chip.os_func = &os;
 
-    static uint8_t sector[PT_SECTOR];
+    std::unique_ptr<uint8_t[]> sectorBuf(new (std::nothrow) uint8_t[PT_SECTOR]);
+    if (!sectorBuf) return;
+    uint8_t *sector = sectorBuf.get();
     for (int attempt = 0; attempt < 3; attempt++) {
-        memset(sector, 0xFF, sizeof(sector));
+        memset(sector, 0xFF, PT_SECTOR);
         memcpy(sector, wanted, PT_LEN);
         Serial.printf("Partitionen: schreibe neue Tabelle (Versuch %d)\n", attempt + 1);
         if (esp_flash_erase_region(&chip, PT_OFFSET, PT_SECTOR) == ESP_OK &&
@@ -122,7 +132,7 @@ void migratePartitionTable() {
     }
     // Could not write the new one: put the old table back so the ESP32 still starts
     Serial.println("Partitionen: Schreiben fehlgeschlagen, alte Tabelle wird zurückgeschrieben");
-    memset(sector, 0xFF, sizeof(sector));
+    memset(sector, 0xFF, PT_SECTOR);
     memcpy(sector, current, PT_LEN);
     esp_flash_erase_region(&chip, PT_OFFSET, PT_SECTOR);
     esp_flash_write(&chip, sector, PT_OFFSET, PT_SECTOR);

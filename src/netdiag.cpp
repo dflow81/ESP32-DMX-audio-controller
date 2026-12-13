@@ -50,13 +50,20 @@ static void netDiagTask(void *) {
             dumpTasks();
         }
         static uint32_t lastInfo = 0;
-        if (now - lastInfo >= 5000) {
+        if (now - lastInfo >= (now < 30000 ? 1000u : 5000u)) {
             lastInfo = now;
             wifi_ap_record_t ap;
             int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
             Serial.printf("NETINFO rssi %d status %d heap %u min %u intern %u\n", rssi, (int)WiFi.status(),
                           ESP.getFreeHeap(), ESP.getMinFreeHeap(),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+            static const char *watch[] = {"async_tcp", "loopTask", "mqttTask", "AudioTask", "effectTask", "tiT"};
+            Serial.print("NETSTACK");
+            for (const char *n : watch) {
+                TaskHandle_t h = xTaskGetHandle(n);
+                if (h) Serial.printf(" %s %u", n, (unsigned)uxTaskGetStackHighWaterMark(h));
+            }
+            Serial.println();
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
