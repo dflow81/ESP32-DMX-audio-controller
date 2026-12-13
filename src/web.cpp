@@ -286,7 +286,22 @@ bool addressOk(AsyncWebServerRequest *req) {
     return !req->hasHeader("Origin") || originAllowed(req->header("Origin"));
 }
 
+// Below this much free internal RAM new requests get a short 503: the Wi-Fi driver
+// sends from the same memory, and once it runs dry the radio goes silent
+// (see the link watchdog in wifi.cpp).
+#define WEB_MIN_INTERNAL_HEAP  20000
+
 void setupWeb() {
+    server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
+        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < WEB_MIN_INTERNAL_HEAP) {
+            AsyncWebServerResponse *res = req->beginResponse(503, "text/plain", "busy");
+            res->addHeader("Retry-After", "1");
+            req->send(res);
+            return;
+        }
+        next();
+    });
+
     // Wrong address (see nameAllowed) → refuse before anything else.
     // The Origin check also covers the WebSocket, which browsers open from any page.
     server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {

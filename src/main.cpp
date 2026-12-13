@@ -454,6 +454,9 @@ void setup() {
     // Core 1: effects (+ DMX output, web server, loop). Also includes the auto-save.
     xTaskCreatePinnedToCore(effectTask, "effectTask", 6144, NULL, PRIO_EFFECT, &loadStats.effectTask, CORE_LIGHT);
 
+#ifdef NET_DEBUG
+    { void startNetDiag(); startNetDiag(); }
+#endif
     Serial.println("System ready.");
 }
 
