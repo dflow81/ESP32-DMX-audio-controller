@@ -94,16 +94,17 @@ void padsFromJson(JsonArrayConst arr) {
 // ----------------------------------------------------
 // Executing
 // ----------------------------------------------------
-void (*padRoomHook)(int cmd) = nullptr;
+bool (*padRoomHook)(int cmd) = nullptr;
 
 bool padLightLocked() { return state.syncReceiving || netInputActive(); }
 
 // Dim to value (0…100); the first dimming asks HA for a snapshot beforehand
 static void sendRoom(int value) {
-    int cmd = value;
-    if (!roomSnap) { cmd |= PAD_ROOM_SNAPSHOT; roomSnap = true; }
+    int cmd = value | (roomSnap ? 0 : PAD_ROOM_SNAPSHOT);
     state.lastRoomSent = value;
-    if (padRoomHook) padRoomHook(cmd);
+    // the snapshot counts only once HA got it: a dimming lost while MQTT was down must not
+    // leave HA with an old snapshot (restore would bring back some earlier state, e.g. "off")
+    if (padRoomHook && padRoomHook(cmd)) roomSnap = true;
 }
 
 // Back to the state before the first dimming

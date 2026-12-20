@@ -57,8 +57,9 @@ static bool padsAnnounced = false;
 
 // Room light commands from pads (pads.h), sent in order by the MQTT task
 static QueueHandle_t roomQueue = nullptr;
-static void noteRoom(int cmd) {
-    if (state.mqttConnected && roomQueue) xQueueSend(roomQueue, &cmd, 0);   // not connected → dropped
+static bool noteRoom(int cmd) {
+    // not connected → dropped
+    return state.mqttConnected && roomQueue && xQueueSend(roomQueue, &cmd, 0) == pdTRUE;
 }
 
 // One HA button per used latched pad, a sensor "Aktive Taste"; free/hold pads: entry removed

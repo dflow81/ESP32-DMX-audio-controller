@@ -42,7 +42,7 @@ bool padLightLocked();
 #define PAD_ROOM_SNAPSHOT 0x100
 #define PAD_ROOM_RESTORE  0x200
 #define PAD_ROOM_RESTORED (-2)   // state.lastRoomSent after a restore
-extern void (*padRoomHook)(int cmd);
+extern bool (*padRoomHook)(int cmd);   // false = not sent (MQTT not connected)
 
 // Hold pad n: PAD_DOWN on press, PAD_KEEP every 250 ms while pressed, PAD_UP on release.
 // The state before the first held pad is restored on release or after 600 ms without keepalive.
