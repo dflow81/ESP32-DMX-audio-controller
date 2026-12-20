@@ -246,6 +246,21 @@ static void rhythm_lost() {
     CHECK(late <= 3, "beats without rhythm %d", late);
 }
 
+// Steady tempo under dense irregular material: low confidence, but the estimate stays put –
+// the clock must start within a few seconds and keep running (real song, 2026-12-20)
+static void dense_steady() {
+    for (const char *n : {"dense_116", "dense_116_synco"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        Match m = beatMatch(sig, r, 8000);
+        float b = bpmAtEnd(r);
+        printf("  %-20s from 8 s recall %.3f precision %.3f bpm %.1f\n", n, m.recall(), m.precision(), b);
+        CHECK(m.recall() >= 0.9, "%s recall from 8 s %.3f", n, m.recall());
+        CHECK(m.precision() >= 0.9, "%s precision from 8 s %.3f", n, m.precision());
+        CHECK(fabs(b - 116) <= 2, "%s bpm %.1f", n, b);
+    }
+}
+
 static void start_from_silence() {
     Signal sig = synth("start_from_silence");
     Run r = analyse(sig);
@@ -320,7 +335,7 @@ static void drops() {
     // kick among the first 4). Not covered: a rolling bass through the breakdown counts as kicks
     // and hides the break (rolling_bass_break gets no drop).
     for (const char *n : {"edm_breakdown_drop", "edm_long_breakdown", "edm_140", "techno_double_break",
-                          "edm_soft_break"}) {
+                          "edm_soft_break", "edm_hat_buildup", "edm_hat_buildup_gap"}) {
         Signal sig = synth(n);
         Run r = analyse(sig);
         const std::vector<double> &want = sig.truth.dropsMs;
@@ -347,6 +362,25 @@ static void drops() {
 
 // ---------------- final review ----------------
 // The clock finds the beat again when the music is off its phase (next song, crossfade)
+// Hard cut to a song at another tempo: the clock follows within a few seconds
+static void song_switch() {
+    for (const char *n : {"switch_94_140", "switch_140_94"}) {
+        Signal sig = synth(n);
+        Run r = analyse(sig);
+        double cut = sig.truth.breakMs[0], want = sig.truth.bpmEnd;
+        double settled = -1;   // from here on the shown tempo stays right
+        for (auto &st : r.steps)
+            if (st.ms > cut) {
+                bool ok = st.sure && fabs(st.bpm - want) <= 2;
+                if (!ok) settled = -1; else if (settled < 0) settled = st.ms;
+            }
+        Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, cut + 5000);
+        printf("  %-16s tempo right %.1f s after the cut, beats from +5 s recall %.3f precision %.3f\n", n,
+               settled < 0 ? -1.0 : (settled - cut) / 1000, m.recall(), m.precision());
+        CHECK(settled > 0 && settled - cut <= 3500, "%s tempo after %.0f ms", n, settled - cut);
+        CHECK(m.recall() >= 0.9 && m.precision() >= 0.9, "%s %.3f/%.3f", n, m.recall(), m.precision());
+    }
+}
 static void reacquire() {
     for (const char *n : {"song_gap_128_50", "song_crossfade_128_50"}) {
         Signal sig = synth(n);
@@ -370,7 +404,7 @@ static void no_false_drops() {
         Run r = analyse(synth(n));
         printf("  %-22s drops %d (allowed)\n", n, (int)r.drops.size());
     }
-    for (const char *n : {"song_crossfade_128_50"}) {
+    for (const char *n : {"song_crossfade_128_50", "hats_rise_no_drop"}) {
         Run r = analyse(synth(n));
         printf("  %-22s drops %d\n", n, (int)r.drops.size());
         CHECK(r.drops.empty(), "%s drops %d", n, (int)r.drops.size());
@@ -424,6 +458,7 @@ static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
 
 struct Test { const char *name; void (*fn)(); };
 static Test tests[] = {
+    {"dense_steady", dense_steady},
     {"fft_sine", fft_sine},
     {"kick_recall", kick_recall},
     {"beats_edm", beats_edm},
@@ -438,6 +473,7 @@ static Test tests[] = {
     {"latency", latency},
     {"drops", drops},
     {"reacquire", reacquire},
+    {"song_switch", song_switch},
     {"no_false_drops", no_false_drops},
     {"quieter", quieter},
     {"clock_wrap", clock_wrap},

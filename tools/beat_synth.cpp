@@ -165,6 +165,28 @@ static Signal finish(Synth &y, double bpmEnd) {
     return sig;
 }
 
+// Dense song part (as dense_116, any tempo): kick 1+3 (+ "and" of 3 every other bar), snare
+// 2+4, eighth hats, a sustained chord and random hats/snares/bass notes over it
+static double denseBars(Synth &y, double ms, double bpm, int bars) {
+    double p = 60000.0 / bpm, start = ms;
+    for (int bar = 0; bar < bars; bar++) {
+        y.kick(ms, 15000); y.kick(ms + 2 * p, 15000);
+        if (bar % 2) y.kick(ms + 2.5 * p, 10000);
+        y.snare(ms + p, 5000); y.snare(ms + 3 * p, 5000);
+        for (int e = 0; e < 8; e++) y.hat(ms + e * p / 2, 1500);
+        ms += 4 * p;
+    }
+    y.beats(start, ms, bpm);
+    for (int h : {3, 4, 5}) y.tone(start, ms - start, 44100.0f / 512 * h * (bpm > 120 ? 1.26f : 1.0f), 2500, 800);
+    for (double t = start; t < ms; t += 50 + 250 * (rnd() + 1) / 2) {
+        float r = (rnd() + 1) / 2;
+        if (r < 0.4f) y.hat(t, 3000 + 3000 * r);
+        else if (r < 0.8f) y.snare(t, 9000 * r);
+        else y.bass(t, 250, 110.0f + 40 * r, 5000);
+    }
+    return ms;
+}
+
 // Schlager / discofox bar: kick on 1+3 (or 4/4), snare 2+4, off-beat bass, eighth hats
 static double schlagerBar(Synth &y, double ms, double bpm, float level, bool fourKick) {
     double p = 60000.0 / bpm;
@@ -299,6 +321,59 @@ Signal synth(const char *name) {
         ms = end;
         return finish(y, 0);
     }
+    // Real song (2026-12-20 log): steady 116 BPM, kick on 1+3, but dense irregular material
+    // on top (vocals, guitar, fills) – the tempo estimate stays put at 116 while its
+    // confidence only reaches 0.1–0.2. The clock must run anyway.
+    // Hard cut from one dense song to the next at a different tempo (DJ skipping a track)
+    if (n == "switch_94_140" || n == "switch_140_94") {
+        bool up = n == "switch_94_140";
+        double a = up ? 94 : 140, bb = up ? 140 : 94;
+        ms = denseBars(y, 0, a, up ? 12 : 18);
+        y.t.breakMs.push_back(ms);
+        y.t.breakMs.push_back(ms);
+        ms = denseBars(y, ms, bb, up ? 24 : 16);
+        return finish(y, bb);
+    }
+    if (n == "dense_116") {
+        double p = 60000.0 / 116;
+        for (int bar = 0; bar < 40; bar++) {
+            y.kick(ms, 15000); y.kick(ms + 2 * p, 15000);
+            if (bar % 2) y.kick(ms + 2.5 * p, 10000);
+            y.snare(ms + p, 5000); y.snare(ms + 3 * p, 5000);
+            for (int e = 0; e < 8; e++) y.hat(ms + e * p / 2, 1500);
+            ms += 4 * p;
+        }
+        y.beats(0, ms, 116);
+        for (int h : {3, 4, 5}) y.tone(0, ms, 44100.0f / 512 * h, 2500, 800);
+        for (double t = 0; t < ms; t += 50 + 250 * (rnd() + 1) / 2) {
+            float r = (rnd() + 1) / 2;
+            if (r < 0.4f) y.hat(t, 3000 + 3000 * r);
+            else if (r < 0.8f) y.snare(t, 9000 * r);
+            else y.bass(t, 250, 110.0f + 40 * r, 5000);
+        }
+        return finish(y, 116);
+    }
+    // Same, but the kick plays a syncopated pattern off the plain beat grid (measured in the
+    // real song: intervals 1034 / 1207 / 615 / 952 / 174 ms … repeating per bar pair)
+    if (n == "dense_116_synco") {
+        double p = 60000.0 / 116;
+        static const double kicks[] = {0, 2, 4.33, 5.52, 7.36};   // beats within 8 (two bars)
+        for (int bar = 0; bar < 40; bar += 2) {
+            for (double k : kicks) y.kick(ms + k * p, 15000);
+            for (int b = 1; b < 8; b += 2) y.snare(ms + b * p, 5000);
+            for (int e = 0; e < 16; e++) y.hat(ms + e * p / 2, 1500);
+            ms += 8 * p;
+        }
+        y.beats(0, ms, 116);
+        for (int h : {3, 4, 5}) y.tone(0, ms, 44100.0f / 512 * h, 2500, 800);
+        for (double t = 0; t < ms; t += 50 + 250 * (rnd() + 1) / 2) {
+            float r = (rnd() + 1) / 2;
+            if (r < 0.4f) y.hat(t, 3000 + 3000 * r);
+            else if (r < 0.8f) y.snare(t, 9000 * r);
+            else y.bass(t, 250, 110.0f + 40 * r, 5000);
+        }
+        return finish(y, 116);
+    }
     if (n == "drop_faster") {   // after the breakdown the drop runs 1.5 % faster (clock tempo off)
         ms = edmBars(y, 0, 134, 16);
         ms = breakdown(y, ms, 134, 8, true);
@@ -409,6 +484,45 @@ Signal synth(const char *name) {
         ms = edmBars(y, ms, 128, 16);
         return finish(y, 128);
     }
+    // Build-up with the kick running on: rising 16th hats and a snare roll over 8 bars, then
+    // the drop (crash, bass). _gap: full kick, silent for the last 2 beats; else a filtered
+    // (quieter) kick throughout
+    if (n == "edm_hat_buildup" || n == "edm_hat_buildup_gap") {
+        bool gap = n == "edm_hat_buildup_gap";
+        double p = 60000.0 / 128;
+        ms = edmBars(y, 0, 128, 16);
+        double start = ms;
+        for (int i = 0; i < 8 * 16; i++) {
+            double f = i / 128.0, t0 = ms + i * p / 4;
+            if (i % 4 == 0 && !(gap && i >= 8 * 16 - 8)) y.kick(t0, gap ? 22000 : 15000);
+            y.hat(t0, 1500 + 14000 * f * f);
+            if (i % (f < 0.5 ? 4 : f < 0.75 ? 2 : 1) == 0) y.snare(t0, 2000 + 6000 * f);
+        }
+        ms += 8 * 4 * p;
+        y.beats(start, ms, 128);
+        y.t.dropsMs.push_back(ms);
+        y.crash(ms, 8000);
+        ms = edmBars(y, ms, 128, 16);
+        return finish(y, 128);
+    }
+    if (n == "hats_rise_no_drop") {   // the hats get louder over 8 bars and stay: no drop
+        double p = 60000.0 / 128;
+        ms = edmBars(y, 0, 128, 16);
+        double start = ms;
+        for (int bar = 0; bar < 24; bar++) {
+            double f = bar < 8 ? bar / 8.0 : 1.0;
+            for (int b = 0; b < 4; b++) {
+                double t0 = ms + b * p;
+                y.kick(t0, 26000);
+                y.bass(t0 + p / 2, p * 0.4, b % 2 ? 55.0f : 49.0f, 9000);
+                if (b == 1 || b == 3) y.snare(t0, 9000);
+                for (int k = 0; k < 4; k++) y.hat(t0 + k * p / 4, 1500 + 9000 * f);
+            }
+            ms += 4 * p;
+        }
+        y.beats(start, ms, 128);
+        return finish(y, 128);
+    }
     return Signal();
 }
 
@@ -417,6 +531,6 @@ const std::vector<const char *> &synthNames() {
         "edm_128", "edm_124", "edm_140", "edm_sub_bass", "edm_breakdown_drop", "edm_long_breakdown",
         "techno_double_break", "schlager_kick_13", "schlager_refrain", "pop_90_gaps", "rock_fill",
         "tempo_change", "start_from_silence", "music_stops", "noise_only", "discofox_stop", "pop4_fill",
-        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break", "drop_faster", "rhythm_lost"};
+        "song_gap_128_50", "song_crossfade_128_50", "volume_50", "rolling_bass_break", "brown_noise", "edm_loud_offbass", "edm_soft_break", "drop_faster", "rhythm_lost", "dense_116", "dense_116_synco", "edm_hat_buildup", "edm_hat_buildup_gap", "hats_rise_no_drop", "switch_94_140", "switch_140_94"};
     return names;
 }

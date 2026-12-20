@@ -37,8 +37,10 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 ### 🎵 Audio
 - I2S‑Mikrofon (z. B. INMP441), 1024‑Punkte‑FFT
 - Erkennung von **Kick, Snare und Hi‑Hat**, BPM aus der Musik; ein **Takt** läuft auch durch
-  Breakdowns weiter (gedämpft) – Schlager bis EDM
-- **Drop‑Erkennung**: Groove aus Kicks, Breakdown ohne Kick, kräftiger Kick (oder plötzlicher Energiesprung); abschaltbar, z. B. für Schlager
+  Breakdowns weiter (gedämpft) – Schlager bis EDM, auch dichte Musik und synkopierte Kicks
+  (Phase nach [BTrack](https://github.com/adamstark/BTrack)); folgt einem Liedwechsel in 2–3 s
+- **Drop‑Erkennung**: Groove aus Kicks, Breakdown ohne Kick, kräftiger Kick; Build‑up mit
+  ansteigenden Hi‑Hats; oder plötzlicher Energiesprung; abschaltbar, z. B. für Schlager
 - **Tap‑Tempo** und „BPM fest“ – ein interner Takt ersetzt dann die Erkennung
 - **Mikrofon einmessen** (Stille + Musik) für saubere Rauschschwellen in jedem Raum
 - Live‑**Spektrum** (16 Bänder), Pegel und Beat‑Anzeige in der Web‑Oberfläche
@@ -222,6 +224,7 @@ Auf der Seite **System** einen Controller als **Master**, die anderen als **Slav
 | `src/main.cpp` | Start, Effekt‑Task, Auto‑Show, Cue‑Liste, Standby, Nebel |
 | `src/audio.cpp` | Mikrofon, FFT, Einmessen, Spektrum |
 | `src/beat.cpp`, `src/fft_mag.cpp` | Kick, Tempo, Taktuhr, Drops (ohne Arduino, auch auf dem PC testbar); FFT über esp‑dsp |
+| `src/btrack.cpp` | Beat‑Phase nach BTrack (Adam Stark, Queen Mary University of London), portiert |
 | `src/effects.cpp` | Alle Effekte, Palette, Lauflichter, Drop‑Reaktionen |
 | `src/dmx.cpp` | DMX‑Ausgabe (eigener Task), Übergänge, Moving‑Head‑Bewegung |
 | `src/state.cpp` | Zustand, Speichern/Laden im NVS, Presets, Backup |
@@ -243,4 +246,10 @@ Die Arbeit ist auf beide Kerne verteilt: **Core 0** übernimmt WLAN, Audio‑Ana
 **Core 1** DMX‑Ausgabe, Webserver und Effekte.
 
 ### Bibliotheken
-SparkFun DMX, arduinoFFT, ESPAsyncWebServer / AsyncTCP, ArduinoJson, Adafruit SSD1306, PubSubClient
+SparkFun DMX, arduinoFFT, ESPAsyncWebServer / AsyncTCP, ArduinoJson, Adafruit SSD1306, PubSubClient;
+der Beat‑Tracker‑Kern ist eine Portierung von [BTrack](https://github.com/adamstark/BTrack) (GPL‑3.0)
+
+## 📄 Lizenz
+
+GNU General Public License v3.0 – siehe [LICENSE](LICENSE). Enthält eine Portierung von BTrack
+© 2008–2014 Queen Mary University of London (Adam Stark), ebenfalls GPL‑3.0.

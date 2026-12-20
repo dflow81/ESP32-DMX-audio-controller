@@ -37,8 +37,11 @@ More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 ### 🎵 Audio
 - I2S microphone (e.g. INMP441), 1024‑point FFT
 - Detection of **kick, snare and hi‑hat**, BPM from the music
-- A **beat clock** keeps running through breakdowns (damped) – from schlager to EDM
-- **Drop detection**: groove of kicks, breakdown without kick, strong kick (or a sudden energy jump); can be turned off, e.g. for schlager
+- A **beat clock** keeps running through breakdowns (damped) – from schlager to EDM, also dense
+  music and syncopated kicks (phase after [BTrack](https://github.com/adamstark/BTrack)); follows
+  a song change within 2–3 s
+- **Drop detection**: groove of kicks, breakdown without kick, strong kick; build‑up with rising
+  hi‑hats; or a sudden energy jump; can be turned off, e.g. for schlager
 - **Tap tempo** and "lock BPM" – an internal clock then replaces the detection
 - **Microphone calibration** (silence + music) for clean noise thresholds in any room
 - Live **spectrum** (16 bands), level and beat display in the web interface
@@ -220,6 +223,7 @@ On the **System** page set one controller as **master** and the others as **slav
 | `src/main.cpp` | Startup, effect task, auto show, cue list, standby, fog |
 | `src/audio.cpp` | Microphone, FFT, calibration, spectrum |
 | `src/beat.cpp`, `src/fft_mag.cpp` | Kick, tempo, beat clock, drops (no Arduino, testable on the PC); FFT via esp‑dsp |
+| `src/btrack.cpp` | Beat phase after BTrack (Adam Stark, Queen Mary University of London), ported |
 | `src/effects.cpp` | All effects, palette, chases, drop reactions |
 | `src/dmx.cpp` | DMX output (own task), transitions, moving head movement |
 | `src/state.cpp` | State, saving/loading in NVS, presets, backup |
@@ -241,4 +245,10 @@ The work is split across both cores: **core 0** handles Wi‑Fi, audio analysis 
 **core 1** DMX output, the web server and the effects.
 
 ### Libraries
-SparkFun DMX, arduinoFFT, ESPAsyncWebServer / AsyncTCP, ArduinoJson, Adafruit SSD1306, PubSubClient
+SparkFun DMX, arduinoFFT, ESPAsyncWebServer / AsyncTCP, ArduinoJson, Adafruit SSD1306, PubSubClient;
+the beat tracker core is a port of [BTrack](https://github.com/adamstark/BTrack) (GPL‑3.0)
+
+## 📄 License
+
+GNU General Public License v3.0 – see [LICENSE](LICENSE). Contains a port of BTrack
+© 2008–2014 Queen Mary University of London (Adam Stark), also GPL‑3.0.
