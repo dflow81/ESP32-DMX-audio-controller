@@ -192,6 +192,10 @@ String buildStatusJson(bool beat) {
         StateLock lock;
         doc["effect"] = state.currentEffect;
         doc["preset"] = state.activePreset;
+        // Active pads (Live page: warning with "Ausrasten")
+        JsonArray pads = doc["pads"].to<JsonArray>();
+        for (int i = 0; i < PAD_COUNT; i++)
+            if (padLit(i)) pads.add(state.pads[i].name.length() ? state.pads[i].name : "Taste " + String(i + 1));
     }
     doc["level"]  = constrain(state.level / max(1.0, state.refLevel), 0.0, 1.0);
     doc["beat"]   = beat;

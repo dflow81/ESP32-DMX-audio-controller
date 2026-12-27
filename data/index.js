@@ -379,6 +379,11 @@ function showDarkReasons(data) {
     else if (data.master !== undefined && data.master < 26)
         reasons.push([`Der Master-Regler steht nur auf ${Math.round(data.master / 2.55)} %.`, "Master auf 100 %", () => setMasterTo(255), true]);
 
+    if (data.pads && data.pads.length)
+        reasons.push([data.pads.length === 1 ? `Taste „${data.pads[0]}“ ist aktiv.`
+                                             : `Tasten aktiv: ${data.pads.join(", ")}.`,
+                      "Ausrasten", () => api("/api/padRelease"), true]);
+
     const box = document.getElementById("darkBanner");
     const key = reasons.map(r => r[0]).join("|");
     if (box.dataset.key === key) return;          // unchanged → don't rebuild (keeps buttons clickable)

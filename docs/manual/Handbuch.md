@@ -210,6 +210,10 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
   Taste *Auto‑Show an/aus* oder auf der Live‑Seite.
 - Während eine **Halte‑Taste** gedrückt ist, pausieren Auto‑Show, Cue‑Liste und Drop‑Preset; danach
   laufen sie weiter. Was gehalten wird, wird nie dauerhaft gespeichert.
+- Ist eine Taste aktiv, zeigt die **Live‑Seite** einen Hinweis „Taste „…“ ist aktiv.“ mit
+  **Ausrasten**: Das Raumlicht geht zurück auf den Wert davor, Blackout, Cue‑Liste und Auto‑Show
+  einer Taste gehen aus, eine gehaltene Taste wird losgelassen. Preset, Effekt oder Farbe bleiben
+  stehen – die Taste leuchtet aber nicht mehr, bis sie wieder gedrückt wird.
 - Wird das Licht gerade **von außen gesteuert** (Sync‑Slave oder PC‑Steuerung per Art‑Net/sACN),
   schalten Tasten nur das Raumlicht; die Seite zeigt einen Hinweis.
 - Ein Tastendruck zählt als Bedienung: Er weckt aus dem Standby.

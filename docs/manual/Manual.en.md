@@ -207,6 +207,10 @@ start a preset and set the ceiling light to 20 %.
   Live page.
 - While a **hold pad** is pressed, the auto show, cue list and drop preset pause; afterwards they
   carry on. Whatever is held is never stored permanently.
+- While a pad is active, the **Live page** shows a note “pad “…” is active” with **Release**: the
+  room light returns to its previous value, a pad's blackout, cue list or auto show switches off and
+  a held pad is let go. Preset, effect or color stay as they are – but the pad no longer lights up
+  until it is pressed again.
 - If the lights are currently **controlled from outside** (sync slave or PC control via Art‑Net/sACN),
   pads only switch the room light; the page shows a notice.
 - A pad press counts as interaction: it wakes the controller from standby.

@@ -29,6 +29,15 @@ void registerPadRoutes() {
         req->send(200, "application/json", json);
     });
 
+    // API: "Ausrasten" – end what the active pads switched (Live page)
+    server.on("/api/padRelease", HTTP_GET, [](AsyncWebServerRequest *req){
+        {
+            StateLock lock;
+            padReleaseAll();
+        }
+        req->send(200, "text/plain", "OK");
+    });
+
     // API: press a pad. n=1…16, a=press (latched pads)
     server.on("/api/pad", HTTP_GET, [](AsyncWebServerRequest *req){
         int n = req->hasParam("n") ? req->getParam("n")->value().toInt() - 1 : -1;

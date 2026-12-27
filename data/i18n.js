@@ -167,7 +167,7 @@
         "Farbtest: Rot → Grün → Blau → Weiß → alles (2×)": "Color test: red → green → blue → white → all (2×)",
         "Die Live-Daten kommen stockend an – das WLAN des Controllers ist schwach (Signal: Seite System).":
             "Live data is arriving in bursts – the controller's Wi-Fi is weak (signal: System page).",
-        "Lampen anlegen": "Set up lamps", "Blackout aus": "Blackout off", "Master auf 100 %": "Master to 100 %",
+        "Lampen anlegen": "Set up lamps", "Blackout aus": "Blackout off", "Master auf 100 %": "Master to 100 %", "Ausrasten": "Release",
         "Jetzt einschalten": "Turn on now", "TAP": "TAP", "BPM fest": "Lock BPM",
         "Sync: Master – sendet an andere Controller": "Sync: master – sending to other controllers",
         "Sync: Slave – folgt dem Master": "Sync: slave – following the master",
@@ -525,6 +525,8 @@
         // Live page: why is it dark?
         [/^Darum ist es dunkel: Zeitplan: Licht erst ab (.*) Uhr\.$/, "This is why it's dark: schedule – lights only from $1."],
         [/^Hinweis: Der Master-Regler steht nur auf (\d+) %\.$/, "Note: the master fader is only at $1 %."],
+        [/^Hinweis: Taste „(.*)“ ist aktiv\.$/, "Note: pad “$1” is active."],
+        [/^Hinweis: Tasten aktiv: (.*)\.$/, "Note: active pads: $1."],
         [/^Kanal (\d+): Nebelmaschine$/, "Channel $1: fog machine"],
         [/^Kanal (\d+): (.*) – (\S+)$/, (m, c, n, f) => `Channel ${c}: ${n} – ${tr(f)}`],
         [/^Kanal (\d+): (.*)$/, "Channel $1: $2"],

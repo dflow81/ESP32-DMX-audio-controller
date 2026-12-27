@@ -50,6 +50,7 @@ bool padUsed(const Pad &p) { return p.act != PAD_NONE || p.room >= 0 || p.drop >
 // Room light: the latched pad whose value is active (-1 = none). Before the first dimming HA
 // takes a snapshot of the lamps; "restore" brings that state back (second tap, hold release).
 static int roomPad = -1;
+static uint16_t releasedPads = 0;   // latched pads released on the Live page (bit n): dark until pressed
 static bool roomSnap = false;   // HA holds a snapshot of the state before the dimming
 
 static bool samePad(const Pad &a, const Pad &b) {
@@ -171,6 +172,7 @@ static PadResult padPressAction(int n) {
     if (n < 0 || n >= PAD_COUNT) return PAD_BAD;
     const Pad &p = state.pads[n];
     if (p.hold || !padUsed(p)) return PAD_BAD;
+    releasedPads &= ~(1u << n);
     state.userTouched = true;
     state.lastUserMs = millis();
     if (p.room >= 0) {
@@ -255,6 +257,7 @@ static bool lightLit(int n) {
 bool padLit(int n) {
     const Pad &p = state.pads[n];
     if (p.hold) return padHeld() == n;
+    if (releasedPads & (1u << n)) return false;
     if (p.room >= 0 && roomPad != n) return false;   // its room light is not the active one
     return p.act == PAD_NONE ? roomPad == n : lightLit(n);
 }
@@ -408,6 +411,22 @@ PadResult padHold(int n, PadHoldMode mode) {
     }
     applyPadMaster(p, false);
     return PAD_OK;
+}
+
+void padReleaseAll() {
+    releaseHold();
+    for (int n = 0; n < PAD_COUNT; n++) {
+        const Pad &p = state.pads[n];
+        if (p.hold || !padLit(n)) continue;
+        if (roomPad == n) restoreRoom();
+        switch (p.act) {
+        case PAD_BLACKOUT: state.blackout = false; break;
+        case PAD_CUE:      state.cueRunning = false; break;
+        case PAD_AUTOSHOW: state.autoShow = false; markConfigDirty(); break;
+        default: break;
+        }
+        if (padLit(n)) releasedPads |= 1u << n;   // the mood stays, the pad goes dark
+    }
 }
 
 void handlePadHold() {

@@ -32,8 +32,12 @@ enum PadResult { PAD_OK, PAD_BAD, PAD_MISSING, PAD_LOCKED };
 
 // Latched pad n (0…15): room light first, then the light action. Hold pads → PAD_BAD.
 PadResult padPress(int n);
-// Pad currently "lit" (derived from the state, not remembered)
+// Pad currently "lit" (derived from the state; a released pad stays dark until pressed again)
 bool padLit(int n);
+// "Ausrasten" (Live page): ends what the active pads switched – room light back, blackout,
+// cue list and auto show off, a held pad let go. A mood (preset/effect/color) stays but its pad
+// no longer counts as active.
+void padReleaseAll();
 // Light controlled from outside (sync slave receiving, Art-Net/sACN) → light actions refused
 bool padLightLocked();
 // Set by mqtt.cpp: sends the room light value (0…100); nullptr = MQTT off.

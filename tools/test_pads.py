@@ -778,6 +778,43 @@ def t_master_saved():
         assert pads()["pads"][0]["master"] == 255   # begrenzt
 
 
+# ---------------- Aktive Taste auf der Live-Seite ----------------
+
+def t_status_lists_active_pad():
+    with Restore():
+        with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow"}})
+        req("/api/setEffect?name=static")
+        assert status().get("pads", []) == [], status().get("pads")
+        assert press(1)[0] == 200
+        assert status()["pads"] == ["Rb"], status().get("pads")
+
+
+def t_release_unlights_mood_pad():
+    with Restore():
+        with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow", "room": 30}})
+        assert press(1)[0] == 200
+        assert pads()["lit"][0] is True
+        assert req("/api/padRelease")[0] == 200
+        d = pads()
+        assert d["lit"][0] is False, d["lit"][0]
+        assert d["room"] == -2, d["room"]                 # room light restored
+        assert status()["effect"] == "rainbow"            # the mood stays
+        assert status().get("pads", []) == []
+        assert press(1)[0] == 200                         # pressed again: active again
+        assert pads()["lit"][0] is True
+
+
+def t_release_ends_blackout_pad():
+    with Restore():
+        with_pads({0: {"name": "BO", "act": "blackout"}})
+        req("/api/blackout?on=0")
+        assert press(1)[0] == 200
+        assert status()["blackout"] is True
+        assert req("/api/padRelease")[0] == 200
+        assert status()["blackout"] is False
+        assert pads()["lit"][0] is False
+
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 
