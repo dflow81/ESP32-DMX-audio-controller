@@ -186,6 +186,8 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
 - Unter dem Namen steht der Raumlicht‑Wert der Taste („20 %“, „Aus“). Ein **⚠** zeigt eine
   Preset‑Taste, deren Preset es nicht mehr gibt – sie schaltet dann nur noch das Raumlicht.
 - Die Fußzeile zeigt den zuletzt gesendeten Raumlicht‑Wert und ob **MQTT verbunden** ist.
+- Unten liegt fest dieselbe **Master‑Leiste** wie auf der Live‑Seite: **Master**, **STROBE**
+  (solange gedrückt) und **BLACKOUT** (→ [3.1](#31-master-leiste-unten-immer-sichtbar)).
 
 ### 4.2 Was eine Taste tun kann
 
@@ -211,8 +213,6 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
 - Wird das Licht gerade **von außen gesteuert** (Sync‑Slave oder PC‑Steuerung per Art‑Net/sACN),
   schalten Tasten nur das Raumlicht; die Seite zeigt einen Hinweis.
 - Ein Tastendruck zählt als Bedienung: Er weckt aus dem Standby.
-- Der Knopf **Drop‑Erkennung** oben neben *Bearbeiten* schaltet die Drop‑Erkennung an (leuchtet)
-  oder aus – derselbe Schalter wie auf der Live‑Seite, praktisch bei Schlager oder Pop.
 
 ### 4.3 Tasten belegen
 

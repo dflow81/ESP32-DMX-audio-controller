@@ -186,8 +186,8 @@ Then continue with step 3.
 
 | Page | Contents |
 |---|---|
-| **Live** | Live status, effects, presets, master bar with strobe/blackout/fog; foldable: color, tempo, audio & drop, palette, groups, automation, cue list, virtual stage |
-| **Pads** | 16 freely assignable pads with light action and room light |
+| **Live** | Live status, effects, presets, master bar with strobe/blackout/fog; foldable: color, tempo, audio & drop, palette, groups, automation, cue list |
+| **Pads** | 16 freely assignable pads with light action and room light; master bar with strobe/blackout |
 | **Lamps** | Lamps and lamp types, templates, address map, fog machine |
 | **Moving Head** | Joystick, point A/B, BPM automation, movement patterns, positions, gobo & co. (only with a moving head) |
 | **Chases** | Editor for custom chases |

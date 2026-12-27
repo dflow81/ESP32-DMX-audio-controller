@@ -183,6 +183,8 @@ start a preset and set the ceiling light to 20 %.
 - Below the name you see the pad's room light value ("20 %", "Off"). A **⚠** marks a preset pad whose
   preset no longer exists – it then only switches the room light.
 - The footer shows the last room light value sent and whether **MQTT is connected**.
+- Fixed at the bottom is the same **master bar** as on the Live page: **Master**, **STROBE** (while
+  pressed) and **BLACKOUT** (→ [3.1](#31-master-bar-bottom-always-visible)).
 
 ### 4.2 What a pad can do
 
@@ -207,8 +209,6 @@ start a preset and set the ceiling light to 20 %.
   carry on. Whatever is held is never stored permanently.
 - If the lights are currently **controlled from outside** (sync slave or PC control via Art‑Net/sACN),
   pads only switch the room light; the page shows a notice.
-- The **Drop detection** button at the top next to *Edit* turns drop detection on (lit) or off – the
-  same switch as on the Live page, handy for schlager or pop.
 - A pad press counts as interaction: it wakes the controller from standby.
 
 ### 4.3 Assigning pads

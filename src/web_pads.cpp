@@ -19,6 +19,8 @@ void registerPadRoutes() {
             doc["room"] = state.lastRoomSent;
             doc["locked"] = padLightLocked();
             doc["held"] = padHeld() + 1;
+            doc["master"] = state.master;       // master bar at the bottom of the page
+            doc["blackout"] = (bool)state.blackout;
         }
         doc["mqtt"] = (bool)state.mqttConnected;
         doc["dropEnabled"] = (bool)state.dropEnabled;

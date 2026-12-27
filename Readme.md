@@ -187,8 +187,8 @@ Danach weiter mit Schritt 3.
 
 | Seite | Inhalt |
 |---|---|
-| **Live** | Live‑Status, Effekte, Presets, Master‑Leiste mit Strobe/Blackout/Nebel; einklappbar: Farbe, Tempo, Audio & Drop, Palette, Gruppen, Automatik, Cue‑Liste, virtuelle Bühne |
-| **Tasten** | 16 frei belegbare Tasten mit Licht‑Aktion und Raumlicht |
+| **Live** | Live‑Status, Effekte, Presets, Master‑Leiste mit Strobe/Blackout/Nebel; einklappbar: Farbe, Tempo, Audio & Drop, Palette, Gruppen, Automatik, Cue‑Liste |
+| **Tasten** | 16 frei belegbare Tasten mit Licht‑Aktion und Raumlicht; Master‑Leiste mit Strobe/Blackout |
 | **Lampen** | Lampen und Lampentypen, Vorlagen, Adressbelegung, Nebelmaschine |
 | **Moving Head** | Joystick, Punkt A/B, BPM‑Automatik, Bewegungsmuster, Positionen, Gobo & Co. (nur mit Moving Head) |
 | **Lauflicht** | Editor für eigene Lauflichter |

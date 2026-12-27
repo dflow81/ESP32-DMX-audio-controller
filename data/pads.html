@@ -37,7 +37,7 @@
         pre.yaml { background: #000; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
     </style>
 </head>
-<body>
+<body class="has-dock">
 
 <nav class="nav" data-page="pads"></nav>
 
@@ -132,6 +132,20 @@
     </details>
 </div>
 
+<!-- Always at hand (fixed at the bottom, as on the Live page): master, strobe, blackout -->
+<div class="live-dock">
+    <div class="dock-inner">
+        <div class="master-row">
+            <div class="slider-head"><span>Master <span class="val" id="masterVal">255</span></span></div>
+            <input type="range" id="master" min="0" max="255" value="255" aria-label="Master">
+        </div>
+        <div class="live-buttons">
+            <button type="button" id="strobeBtn" class="btn-strobe" title="gedrückt halten">STROBE</button>
+            <button type="button" id="blackoutBtn" class="btn-blackout">BLACKOUT</button>
+        </div>
+    </div>
+</div>
+
 <script>
 "use strict";
 const BASE_EFFECTS = ["static", "fade", "rainbow", "chase", "bounce", "dualwave", "pulse", "sparkle", "strobe",
@@ -198,6 +212,57 @@ function render() {
     m.textContent = t(data.mqtt ? "MQTT verbunden" : "MQTT nicht verbunden");
     m.className = data.mqtt ? "" : "bad";
     $("lockHint").hidden = !data.locked;
+    renderDock();
+}
+
+// --- Master bar (as on the Live page) ---
+let masterTouched = false;   // the slider is being moved: don't overwrite it
+let blackoutSentMs = 0;      // a refresh right after a tap may still show the old state
+function renderDock() {
+    if (data.master !== undefined && !masterTouched) {
+        $("master").value = data.master;
+        $("masterVal").textContent = data.master;
+    }
+    if (data.blackout !== undefined && Date.now() - blackoutSentMs > 1500)
+        $("blackoutBtn").classList.toggle("on", data.blackout);
+}
+function action(url) {
+    return fetch(url).then(r => { if (!r.ok) toast("Der Controller hat die Aktion abgelehnt.", true); })
+        .catch(() => toast("Keine Verbindung zum Controller.", true));
+}
+let strobeTimer = null;   // while pressed: "on" every 250 ms (the controller stops 600 ms after the last)
+function strobeStart(e) {
+    e.preventDefault();
+    if (strobeTimer) return;
+    $("strobeBtn").classList.add("on");
+    fetch("/api/strobe?on=1").catch(() => {});
+    strobeTimer = setInterval(() => fetch("/api/strobe?on=1").catch(() => {}), 250);
+}
+function strobeStop() {
+    if (!strobeTimer) return;
+    clearInterval(strobeTimer);
+    strobeTimer = null;
+    $("strobeBtn").classList.remove("on");
+    fetch("/api/strobe?on=0").catch(() => {});
+}
+function setupDock() {
+    const m = $("master");
+    m.addEventListener("input", () => { masterTouched = true; $("masterVal").textContent = m.value; });
+    m.addEventListener("change", () => {
+        action("/api/setMaster?value=" + m.value).finally(() => setTimeout(() => masterTouched = false, 1500));
+    });
+    const s = $("strobeBtn");
+    s.addEventListener("pointerdown", strobeStart);
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => s.addEventListener(ev, strobeStop));
+    s.addEventListener("contextmenu", e => e.preventDefault());
+    window.addEventListener("blur", strobeStop);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) strobeStop(); });
+    $("blackoutBtn").onclick = () => {
+        const on = !$("blackoutBtn").classList.contains("on");
+        $("blackoutBtn").classList.toggle("on", on);
+        blackoutSentMs = Date.now();
+        action("/api/blackout?on=" + (on ? 1 : 0));
+    };
 }
 
 function refresh() {
@@ -381,6 +446,7 @@ action:
 
 window.addEventListener("DOMContentLoaded", () => {
     buildGrid();
+    setupDock();
     $("editBtn").onclick = () => setEditing(!editing);
     ["edAct", "edRoomMode", "edRoom"].forEach(id => $(id).addEventListener("input", updateEditorFields));
     $("edApply").onclick = () => savePad(editorPad());
