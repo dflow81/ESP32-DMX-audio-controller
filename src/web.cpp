@@ -194,8 +194,16 @@ String buildStatusJson(bool beat) {
         doc["preset"] = state.activePreset;
         // Active pads (Live page: warning with "Ausrasten")
         JsonArray pads = doc["pads"].to<JsonArray>();
-        for (int i = 0; i < PAD_COUNT; i++)
-            if (padLit(i)) pads.add(state.pads[i].name.length() ? state.pads[i].name : "Taste " + String(i + 1));
+        uint32_t lit = 0;
+        for (int i = 0; i < PAD_COUNT; i++) {
+            if (!padLit(i)) continue;
+            lit |= 1u << i;
+            pads.add(state.pads[i].name.length() ? state.pads[i].name : "Taste " + String(i + 1));
+        }
+        // Fingerprint of everything /api/pads shows: the pad page reloads only when it changes
+        int32_t sig[] = { (int32_t)lit, (int32_t)state.padRev, state.lastRoomSent, padHeld(),
+                          padLightLocked(), state.master, state.blackout, state.mqttConnected, state.dropEnabled };
+        doc["padSig"] = crc32_le(0, (const uint8_t *)sig, sizeof(sig));
     }
     doc["level"]  = constrain(state.level / max(1.0, state.refLevel), 0.0, 1.0);
     doc["beat"]   = beat;

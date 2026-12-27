@@ -277,14 +277,49 @@ function setupDock() {
     };
 }
 
+let again = false;   // a change came in while loading → load once more afterwards
 function refresh() {
-    if (busy) return Promise.resolve();
+    if (busy) { again = true; return Promise.resolve(); }
     busy = true;
     return fetch("/api/pads", { cache: "no-store" }).then(r => r.json()).then(d => {
         data = d;
         render();
-    }).catch(() => {}).finally(() => busy = false);
+    }).catch(() => {}).finally(() => {
+        busy = false;
+        if (again) { again = false; refresh(); }
+    });
 }
+
+// --- Live state: the controller's status WebSocket carries a fingerprint (padSig) of
+// everything shown here; the page reloads /api/pads only when it changes. Without a
+// connection (restart, weak WLAN) it polls every 2 s. A hidden tab closes the connection.
+let liveWs = null, lastSig = null, pollTimer = null;
+function connectLive() {
+    if (document.hidden || liveWs) return;
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    liveWs = ws;
+    ws.onopen = () => { clearInterval(pollTimer); pollTimer = null; };
+    ws.onmessage = e => {
+        const sig = JSON.parse(e.data).padSig;
+        if (sig !== lastSig) { lastSig = sig; refresh(); }
+    };
+    ws.onclose = () => {
+        if (liveWs === ws) liveWs = null;
+        lastSig = null;
+        if (document.hidden) return;
+        if (!pollTimer) pollTimer = setInterval(refresh, 2000);
+        setTimeout(connectLive, 3000);
+    };
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        if (liveWs) liveWs.close();
+        clearInterval(pollTimer); pollTimer = null;
+    } else {
+        refresh();
+        connectLive();
+    }
+});
 
 // --- Pressing ---
 function send(i, a) {
@@ -471,7 +506,7 @@ window.addEventListener("DOMContentLoaded", () => {
     $("edClose").onclick = () => { sel = -1; $("padEditor").hidden = true; render(); };
     loadLists();
     refresh();
-    setInterval(() => { if (!document.hidden) refresh(); }, 1000);
+    connectLive();
     watchRev(loadLists);
 });
 </script>

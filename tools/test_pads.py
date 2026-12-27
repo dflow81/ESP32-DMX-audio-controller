@@ -815,6 +815,23 @@ def t_release_ends_blackout_pad():
         assert pads()["lit"][0] is False
 
 
+def t_status_pad_sig_changes():
+    with Restore():
+        with_pads({0: {"name": "Rb", "act": "effect", "param": "rainbow", "room": 30}})
+        req("/api/padRelease")
+        sig = status()["padSig"]
+        assert status()["padSig"] == sig            # stable while nothing changes
+        assert press(1)[0] == 200
+        sig2 = status()["padSig"]
+        assert sig2 != sig, "Tastendruck ändert padSig nicht"
+        assert req("/api/padRelease")[0] == 200
+        assert status()["padSig"] != sig2, "Ausrasten ändert padSig nicht"
+        rev = pads()["rev"]
+        sig3 = status()["padSig"]
+        with_pads({0: {"name": "Rb2", "act": "effect", "param": "rainbow"}})
+        assert pads()["rev"] != rev
+        assert status()["padSig"] != sig3, "Neue Belegung ändert padSig nicht"
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 
