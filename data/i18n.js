@@ -326,6 +326,24 @@
             "Moving head spot 11 channels (pan, tilt, pan fine, tilt fine, speed, color wheel, gobo, strobe, dimmer, prism, focus)",
         "Moving Head Wash 14 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W, …)":
             "Moving head wash 14 channels (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, R, G, B, W, …)",
+        "PAR 5 Kanäle (Dimmer, R, G, B, Strobe)": "PAR 5 channels (dimmer, R, G, B, strobe)",
+        "PAR 6 Kanäle (R, G, B, W, Amber, UV)": "PAR 6 channels (R, G, B, W, amber, UV)",
+        "PAR 10 Kanäle (Dimmer, R, G, B, W, Amber, UV, Strobe, Modus, Speed)": "PAR 10 channels (dimmer, R, G, B, W, amber, UV, strobe, mode, speed)",
+        "Moving Head Spot 8 Kanäle (Pan, Tilt, Farbrad, Gobo, Dimmer/Strobe, Speed, Auto, Reset)":
+            "Moving head spot 8 channels (pan, tilt, color wheel, gobo, dimmer/strobe, speed, auto, reset)",
+        "Moving Head Spot 13 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, Farbrad, Gobo, Gobo-Rotation, Prisma, Fokus, Reset)":
+            "Moving head spot 13 channels (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, color wheel, gobo, gobo rotation, prism, focus, reset)",
+        "Mini Moving Head Wash 9 Kanäle (Pan, Tilt, Speed, Dimmer, R, G, B, W, Strobe)":
+            "Mini moving head wash 9 channels (pan, tilt, speed, dimmer, R, G, B, W, strobe)",
+        "Mini Moving Head Wash 11 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W)":
+            "Mini moving head wash 11 channels (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, R, G, B, W)",
+        "Moving Head Wash 13 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W, Farbmakro, Reset)":
+            "Moving head wash 13 channels (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, R, G, B, W, color macro, reset)",
+        "Moving Head Wash 14 Kanäle (Pan, Tilt, Pan fein, Tilt fein, Speed, Auto, Dimmer, R, G, B, W, …)":
+            "Moving head wash 14 channels (pan, tilt, pan fine, tilt fine, speed, auto, dimmer, R, G, B, W, …)",
+        "Moving Head Beam 16 Kanäle (Farbrad, Strobe, Dimmer, Gobo, Prisma, Prisma-Rotation, Effekt, Frost, Fokus, Pan, Pan fein, Tilt, Tilt fein, Speed, Reset, Lampe)":
+            "Moving head beam 16 channels (color wheel, strobe, dimmer, gobo, prism, prism rotation, effect, frost, focus, pan, pan fine, tilt, tilt fine, speed, reset, lamp)",
+        "Angelegte Typen": "Your types", "Vorlagen (wird als Typ angelegt)": "Templates (set up as a type)",
         "Nebelmaschine": "Fog machine", "DMX-Kanal": "DMX channel", "Stärke (0–255)": "Strength (0–255)",
         "Stoß bei Drop": "Burst on drop", "Automatisch alle": "Automatically every",
         "Kanal 0 = keine Nebelmaschine. Den Kanal nicht für eine Lampe verwenden. „Alle 0 Min“ = kein automatischer Nebel. Ob bei Drops genebelt wird, stellst du auf der Startseite ein. Der Nebelkanal wirkt unabhängig von Master und Blackout.":

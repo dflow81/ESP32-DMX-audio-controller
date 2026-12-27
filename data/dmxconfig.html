@@ -183,16 +183,33 @@ const TEMPLATES = [
     { label: "Dimmer + RGB, 4 Kanäle", name: "DRGB4", ch: 4, D: 0, R: 1, G: 2, B: 3 },
     { label: "RGB + Dimmer, 4 Kanäle", name: "RGBD4", ch: 4, R: 0, G: 1, B: 2, D: 3 },
     { label: "Dimmer + RGBW, 5 Kanäle", name: "DRGBW5", ch: 5, D: 0, R: 1, G: 2, B: 3, W: 4 },
+    { label: "PAR 5 Kanäle (Dimmer, R, G, B, Strobe)", name: "PAR5", ch: 5, D: 0, R: 1, G: 2, B: 3 },
+    { label: "PAR 6 Kanäle (R, G, B, W, Amber, UV)", name: "RGBWAU6", ch: 6, R: 0, G: 1, B: 2, W: 3 },
     { label: "PAR 6 Kanäle (Dimmer, R, G, B, Strobe, Modus)", name: "PAR6", ch: 6, D: 0, R: 1, G: 2, B: 3 },
     { label: "PAR 7 Kanäle (Dimmer, R, G, B, Strobe, Modus, Speed)", name: "DRGB", ch: 7, D: 0, R: 1, G: 2, B: 3 },
     { label: "PAR 7 Kanäle (Dimmer, R, G, B, W, Strobe, Modus)", name: "PAR7", ch: 7, D: 0, R: 1, G: 2, B: 3, W: 4 },
     { label: "PAR 8 Kanäle (Dimmer, R, G, B, W, Amber, UV, Strobe)", name: "PAR8", ch: 8, D: 0, R: 1, G: 2, B: 3, W: 4 },
+    { label: "PAR 10 Kanäle (Dimmer, R, G, B, W, Amber, UV, Strobe, Modus, Speed)", name: "PAR10", ch: 10, D: 0, R: 1, G: 2, B: 3, W: 4 },
+    { label: "Moving Head Spot 8 Kanäle (Pan, Tilt, Farbrad, Gobo, Dimmer/Strobe, Speed, Auto, Reset)",
+      name: "SPOT8", ch: 8, Pan: 0, Tilt: 1, Color: 2, Gobo: 3, D: 4 },
     { label: "Moving Head Spot 9 Kanäle (Pan, Tilt, Farbrad, Gobo, Strobe, Dimmer, Speed, Auto, Reset)",
       name: "SPOT9", ch: 9, Pan: 0, Tilt: 1, Color: 2, Gobo: 3, D: 5 },
     { label: "Moving Head Spot 11 Kanäle (Pan, Tilt, Pan fein, Tilt fein, Speed, Farbrad, Gobo, Strobe, Dimmer, Prisma, Fokus)",
       name: "SPOT11", ch: 11, Pan: 0, Tilt: 1, Color: 5, Gobo: 6, D: 8, Prism: 9, Focus: 10 },
+    { label: "Moving Head Spot 13 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, Farbrad, Gobo, Gobo-Rotation, Prisma, Fokus, Reset)",
+      name: "SPOT13", ch: 13, Pan: 0, Tilt: 2, D: 5, Color: 7, Gobo: 8, Prism: 10, Focus: 11 },
+    { label: "Mini Moving Head Wash 9 Kanäle (Pan, Tilt, Speed, Dimmer, R, G, B, W, Strobe)",
+      name: "WASH9", ch: 9, Pan: 0, Tilt: 1, D: 3, R: 4, G: 5, B: 6, W: 7 },
+    { label: "Mini Moving Head Wash 11 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W)",
+      name: "WASH11", ch: 11, Pan: 0, Tilt: 2, D: 5, R: 7, G: 8, B: 9, W: 10 },
+    { label: "Moving Head Wash 13 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W, Farbmakro, Reset)",
+      name: "WASH13", ch: 13, Pan: 0, Tilt: 2, D: 5, R: 7, G: 8, B: 9, W: 10 },
+    { label: "Moving Head Wash 14 Kanäle (Pan, Tilt, Pan fein, Tilt fein, Speed, Auto, Dimmer, R, G, B, W, …)",
+      name: "MH14", ch: 14, Pan: 0, Tilt: 1, D: 6, R: 7, G: 8, B: 9, W: 10 },
     { label: "Moving Head Wash 14 Kanäle (Pan, Pan fein, Tilt, Tilt fein, Speed, Dimmer, Strobe, R, G, B, W, …)",
       name: "WASH14", ch: 14, Pan: 0, Tilt: 2, D: 5, R: 7, G: 8, B: 9, W: 10 },
+    { label: "Moving Head Beam 16 Kanäle (Farbrad, Strobe, Dimmer, Gobo, Prisma, Prisma-Rotation, Effekt, Frost, Fokus, Pan, Pan fein, Tilt, Tilt fein, Speed, Reset, Lampe)",
+      name: "BEAM16", ch: 16, Color: 0, D: 2, Gobo: 3, Prism: 4, Focus: 8, Pan: 9, Tilt: 11 },
 ];
 
 let config = { fixtures: [], fixtureTypes: {}, groups: [], fog: {} };
@@ -368,10 +385,15 @@ function renderFixtures(a) {
         el("b", {}, String(config.fixtures.length)), " ", "Lampen", " · ",
         el("b", {}, String(used)), " ", "von 512 Kanälen belegt");
 
+    // Own types first, then the templates not set up yet (picking one creates the type)
     const typeSel = document.getElementById("newType");
     const prevType = typeSel.value;
-    typeSel.replaceChildren(...typeNames.map(t => new Option(t, t)));
-    if (typeNames.includes(prevType)) typeSel.value = prevType;
+    const own = el("optgroup", { label: t("Angelegte Typen") }, typeNames.map(t => new Option(t, t)));
+    const tpl = el("optgroup", { label: t("Vorlagen (wird als Typ angelegt)") },
+        TEMPLATES.map((t, i) => [t, i]).filter(([t]) => !config.fixtureTypes[t.name])
+                 .map(([t, i]) => new Option(t.label, "tpl:" + i)));
+    typeSel.replaceChildren(...[own, tpl].filter(g => g.children.length));
+    if ([...typeSel.options].some(o => o.value === prevType)) typeSel.value = prevType;
     document.getElementById("newStart").value = nextFreeAddress();
 }
 
@@ -456,7 +478,12 @@ function renderTypes() {
 
 // ---------- Fixtures ----------
 function addFixtures() {
-    const type = document.getElementById("newType").value;
+    let type = document.getElementById("newType").value;
+    if (type.startsWith("tpl:")) {                      // template → set up the type first
+        const t = TEMPLATES[+type.slice(4)];
+        type = t.name;
+        if (!config.fixtureTypes[type]) config.fixtureTypes[type] = templateDef(t);
+    }
     const def = config.fixtureTypes[type];
     if (!def) return alert("Zuerst einen Lampentyp anlegen.");
     const count = Math.max(1, Math.min(32, parseInt(document.getElementById("newCount").value) || 1));
@@ -482,6 +509,7 @@ function addFixtures() {
     document.getElementById("newName").value = "";
     document.getElementById("newCount").value = 1;
     renderAll();
+    document.getElementById("newType").value = type;   // a template is now an own type
 }
 
 function moveFixture(i, dir) {
@@ -564,13 +592,18 @@ function fillTemplates() {
     TEMPLATES.forEach((t, i) => sel.append(new Option(t.label, i)));
 }
 
+// Type definition (as stored) from a template
+function templateDef(t) {
+    const def = { channels: t.ch };
+    FUNCS.forEach(([key, , , tk]) => def[key] = t[tk] === undefined ? -1 : t[tk]);
+    return def;
+}
+
 function applyTemplate() {
     const i = document.getElementById("typeTemplate").value;
     if (i === "") return;
     const t = TEMPLATES[i];
-    const def = { channels: t.ch };
-    FUNCS.forEach(([key, , , tk]) => def[key] = t[tk] === undefined ? -1 : t[tk]);
-    fillTypeForm(editingType || t.name, def);
+    fillTypeForm(editingType || t.name, templateDef(t));
 }
 
 function editType(name) {

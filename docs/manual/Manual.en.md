@@ -285,7 +285,11 @@ A lamp type describes a device model: on which channel dimmer, red, green, blue,
 gobo etc. are – exactly as in the lamp's manual (1 = first channel). Channels without a function
 (e.g. the lamp's strobe or mode channel) are sent as 0.
 
-**New lamp type** offers **templates** for typical devices (RGB, RGBW, PAR, spot, wash).
+22 **templates** cover typical devices: RGB/RGBW, PARs with 5–10 channels (also with amber/UV)
+and moving heads (spot, mini wash, wash, beam). They are listed right in the type selection when
+**adding** lamps – picking one sets up the type automatically – and under **New lamp type** as a
+starting point for your own types. The channel order is in the template's name; compare it with the
+lamp's manual and adjust it with **Edit** if needed.
 **Edit** opens an existing type, **✕** deletes it (only when no lamp uses it).
 
 ### 5.4 Fog machine

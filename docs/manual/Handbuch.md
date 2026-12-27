@@ -291,7 +291,11 @@ Ein Lampentyp beschreibt ein Gerätemodell: auf welchem Kanal Dimmer, Rot, Grün
 Pan/Tilt, Gobo usw. liegen – so wie in der Anleitung der Lampe (1 = erster Kanal). Kanäle ohne
 Funktion (z. B. Strobe oder Modus der Lampe) sendet der Controller mit 0.
 
-Unter **Neuer Lampentyp** gibt es **Vorlagen** für typische Geräte (RGB, RGBW, PAR, Spot, Wash).
+Für typische Geräte gibt es 22 **Vorlagen**: RGB/RGBW, PARs mit 5–10 Kanälen (auch mit
+Amber/UV) sowie Moving Heads (Spot, Mini‑Wash, Wash, Beam). Sie stehen direkt in der Typ‑Auswahl
+beim **Hinzufügen** – wer eine wählt, bekommt den Typ automatisch angelegt – und unter
+**Neuer Lampentyp** als Ausgangspunkt für eigene Typen. Die Kanal‑Reihenfolge steht im Namen der
+Vorlage; vergleiche sie mit der Anleitung der Lampe und passe sie bei Bedarf mit **Bearbeiten** an.
 **Bearbeiten** öffnet einen vorhandenen Typ, **✕** löscht ihn (nur wenn keine Lampe ihn nutzt).
 
 ### 5.4 Nebelmaschine
