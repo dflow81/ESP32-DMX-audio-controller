@@ -883,14 +883,17 @@ const EFFECT_INFO = {
 
 function buildEffectButtons() {
     const container = document.getElementById("effectButtons");
-    const info = e => EFFECT_INFO[e] ? ` title="${esc(EFFECT_INFO[e])}"` : (e.startsWith("user") ? ` title="${esc(t("Eigenes Lauflicht (Seite Lauflicht)"))}"` : "");
+    const info = e => EFFECT_INFO[e] ? ` title="${esc(EFFECT_INFO[e])}"` : (e.startsWith("user") ? ` title="${esc(t("Eigenes Lauflicht"))}"` : "");
     const btn = e => `<button id="btn-${e}" class="effect-btn"${e.startsWith("user") ? " data-noi18n" : ""}${info(e)} onclick="effectClick(event, '${e}')">${esc(effectLabel(e))}</button>`;
     const groups = EFFECT_GROUPS.map(([title, list]) => [title, list.filter(e => effects.includes(e))]);
     const listed = groups.flatMap(g => g[1]);
     const own = effects.filter(e => !listed.includes(e));   // custom chases user1…user4
     if (own.length) groups.push(["Eigene Lauflichter", own]);
+    // The chase editor (/lauflicht) is reached from here, not from the menu
+    const editLink = `<a class="effect-btn fx-link" href="/lauflicht">${esc(t("✎ Malen …"))}</a>`;
+    const linkGroup = own.length ? "Eigene Lauflichter" : "Lauflicht";
     container.innerHTML = groups.filter(g => g[1].length).map(([title, list]) =>
-        `<div class="fx-cat">${esc(title)}</div><div class="fx-grid">${list.map(btn).join("")}</div>`
+        `<div class="fx-cat">${esc(title)}</div><div class="fx-grid">${list.map(btn).join("")}${title === linkGroup ? editLink : ""}</div>`
     ).join("");
     setupEffectLongPress(container);
 }

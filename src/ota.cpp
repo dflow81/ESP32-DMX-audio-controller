@@ -55,7 +55,7 @@ static const char UPDATE_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 </style>
 </head>
 <body>
-<nav class="nav" data-page="update">
+<nav class="nav" data-page="system">
   <a href="/">Live</a> <a href="/dmxconfig">Lampen</a> <a href="/wifi">System</a> <a href="/update">Update</a>
 </nav>
 <div class="ota">

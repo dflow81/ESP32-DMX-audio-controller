@@ -312,7 +312,8 @@ von Master und Blackout. Ob bei Drops genebelt wird, stellst du auf der Live‑S
 ## 6. Lauflicht-Editor
 
 Eigene Lauflichter malen: **Zeile = Schritt, Spalte = Lampe**. Sie erscheinen danach als Effekte
-(★) auf der Live‑Seite und auf der Tasten‑Seite.
+(★) auf der Live‑Seite und auf der Tasten‑Seite. Der Editor steht nicht im Menü: Er öffnet sich auf der
+Live‑Seite in der Effekt‑Bibliothek bei den Lauflichtern mit **✎ Malen …**.
 
 ![Lauflicht-Editor](img/de/chase.png)
 
@@ -451,7 +452,7 @@ von einem anders verdrahteten Controller schadet also nicht.
 
 ## 10. Update & Backup
 
-Die Seite **Update** fragt nach dem Update‑Login (ab Werk `admin` / `dmxupdate`, bei eingeschaltetem
+Die Seite **Update** (unter *System → Wartung* mit **Update & Backup**) fragt nach dem Update‑Login (ab Werk `admin` / `dmxupdate`, bei eingeschaltetem
 Passwortschutz dessen Zugangsdaten).
 
 ![Update & Backup](img/de/update.png)

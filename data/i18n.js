@@ -86,7 +86,7 @@
         "Menü": "Menu", "Fertig": "Done",
         "Zum Ändern oder Löschen des WLANs fragt der Browser nach dem Update-Login (Benutzer „admin“ und Update-Passwort, bei eingeschaltetem Passwortschutz dessen Zugangsdaten). Über den Hotspot geht es ohne.":
             "To change or delete the Wi-Fi, the browser asks for the update login (user “admin” and the update password; with password protection on: its login). Not needed via the hotspot.",
-        "Eigenes Lauflicht (Seite Lauflicht)": "Custom chase (Chases page)",
+        "Eigenes Lauflicht": "Custom chase", "✎ Malen …": "✎ Draw …",
         "Alle Lampen in der Grundfarbe.":
             "All lamps in the base color.",
         "Alle Lampen wechseln gemeinsam langsam durch alle Farben.":
@@ -469,8 +469,8 @@
         "beide aktualisieren.": ".",
         "Der Controller lädt Firmware und Oberfläche selbst von GitHub (Internet nötig). Während des Updates stehen Licht und Musik etwa eine Minute still.":
             "The controller downloads firmware and web UI from GitHub itself (needs internet). During the update light and music stop for about a minute.",
-        "Updates (auch direkt von GitHub) sowie Backup und Wiederherstellen der Einstellungen findest du auf der Seite":
-            "Updates (also directly from GitHub) as well as backup and restore of the settings are on the page",
+        "Updates (auch direkt von GitHub) sowie Backup und Wiederherstellen der Einstellungen:":
+            "Updates (also directly from GitHub) as well as backup and restore of the settings:",
 
         // --- Messages from the GitHub update ---
         "Auf GitHub gibt es noch kein Release": "There is no release on GitHub yet",

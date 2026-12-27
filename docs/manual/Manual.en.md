@@ -306,7 +306,8 @@ blackout. Whether to fog on drops is set on the Live page.
 ## 6. Chase editor
 
 Paint your own chases: **row = step, column = lamp**. They then appear as effects (★) on the Live
-page and the Pads page.
+page and the Pads page. The editor is not in the menu: open it from the effect library on the Live
+page next to the chases with **✎ Draw …**.
 
 ![Chase editor](img/en/chase.png)
 
@@ -443,7 +444,7 @@ does no harm.
 
 ## 10. Update & backup
 
-The **Update** page asks for the update login (factory default `admin` / `dmxupdate`, or the
+The **Update** page (under *System → Maintenance* with **Update & backup**) asks for the update login (factory default `admin` / `dmxupdate`, or the
 password‑protection login when that is on).
 
 ![Update & backup](img/en/update.png)

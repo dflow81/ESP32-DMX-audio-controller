@@ -24,10 +24,8 @@
         ["pads",    "/pads",      "Tasten"],
         ["dmx",     "/dmxconfig", "Lampen"],
         ["mh",      "/mh",        "Moving Head"],
-        ["chase",   "/lauflicht", "Lauflicht"],
         ["monitor", "/monitor",   "Monitor"],
         ["system",  "/wifi",      "System"],
-        ["update",  "/update",    "Update"],
     ];
 
     // Moving head entry only when one is set up (remembered so the menu doesn't jump on load)
