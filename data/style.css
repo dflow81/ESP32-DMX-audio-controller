@@ -128,7 +128,7 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-
     margin-bottom: 10px;
 }
 .card-sub { color: var(--muted); font-size: 12px; }
-.card-head .spacer { flex: 1; }
+.spacer, .card-head .spacer { flex: 1; }
 
 .section-label {   /* small heading inside a card */
     font-size: 12px;
@@ -605,8 +605,6 @@ details.type-form > summary { font-size: 14px; }
 /* =========================================================
    System page
    ========================================================= */
-.net-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; font-size: 14px; }
-.net-row label { display: flex; align-items: center; gap: 6px; }
 .net-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; font-size: 13px; }
 .net-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
 
@@ -624,3 +622,16 @@ details.type-form > summary { font-size: 14px; }
 
 .danger-zone { border-color: #4a1f1f; }
 .danger-zone h2 { color: var(--danger); }
+
+/* Live page helpers */
+.mt0 { margin-top: 0 !important; }
+.center { text-align: center; }
+.warn-text { color: var(--warn); }
+.gap-left { margin-left: 10px; }
+.cue-state { color: var(--accent); font-size: 11px; }
+.picker { position: relative; width: 150px; height: 150px; margin: 10px auto; }
+.picker canvas { cursor: crosshair; border-radius: 50%; }
+.picker-cursor { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; border: 2px solid white;
+    border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); box-shadow: 0 0 4px black; }
+.color-dots { display: flex; justify-content: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.color-dots .color-dot { background: var(--c); }
