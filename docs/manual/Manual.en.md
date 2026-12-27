@@ -161,11 +161,6 @@ Tap to recall it; below the name you see what it contains (e.g. "Disco2 · 44 %"
 Fixed sequences: each cue recalls a preset and runs for a set time (in beats or seconds).
 **+ Cue**, **Save list**, **Loop**, **▶ Start**, **⏭ Next**, **■ Stop**. Start ends the auto show.
 
-### 3.10 Virtual stage
-
-Shows live what goes to the lamps (color, brightness, position for moving heads). Tap a lamp to
-make it flash so you can find it.
-
 ---
 
 ## 4. Pads – moods at the push of a button

@@ -76,7 +76,6 @@ More screenshots and explanations in the [manual](docs/manual/Manual.en.md).
 
 ### 🖥️ Operation & setup
 - Web interface with a live area and foldable settings, **German / English**
-- **Virtual stage**: shows live what is sent to the lamps
 - **DMX monitor** with **channel test** and "find lamp" (lamp flashes)
 - **Templates** for typical fixture layouts (RGB, RGBW, PAR, spot, wash)
 - Optional **password protection** for the whole interface

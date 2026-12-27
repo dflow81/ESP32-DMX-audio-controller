@@ -75,7 +75,6 @@ Weitere Screenshots und Erklärungen im [Handbuch](docs/manual/Handbuch.md).
 
 ### 🖥️ Bedienung & Einrichtung
 - Web‑Oberfläche mit Live‑Bereich und einklappbaren Einstellungen, **Deutsch / Englisch**
-- **Virtuelle Bühne**: zeigt live, was an die Lampen gesendet wird
 - **DMX‑Monitor** mit **Kanaltest** und „Lampe finden“ (Lampe blinkt)
 - **Vorlagen** für typische Fixture‑Belegungen (RGB, RGBW, PAR, Spot, Wash)
 - Optionaler **Passwortschutz** für die gesamte Oberfläche

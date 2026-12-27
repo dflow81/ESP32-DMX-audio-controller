@@ -21,8 +21,6 @@
 
         // --- Live page ---
         "Farbe & Stimmung": "Color & mood", "Musik": "Music", "Strobe & Weiß": "Strobe & white",
-        "Zeigt live, was an die Lampen gesendet wird (Farbe, Helligkeit, bei Moving Heads die Position). Tippen lässt eine Lampe blinken.":
-            "Shows live what is sent to the lamps (color, brightness, position of moving heads). Tap a lamp to make it flash.",
 
         // --- Lamps & DMX page ---
         "Lampen & DMX": "Lamps & DMX",
@@ -177,7 +175,7 @@
 
         // --- Effects, master, live buttons ---
         "Effekt-Bibliothek": "Effect library", "Master": "Master", "STROBE": "STROBE", "BLACKOUT": "BLACKOUT",
-        "NEBEL": "FOG", "Tippen: Lampe blinkt 5 s": "Tap: lamp flashes for 5 s",
+        "NEBEL": "FOG",
         "Noch keine Nebelmaschine eingerichtet.\nDen DMX-Kanal stellst du unter Lampen → Nebelmaschine ein.":
             "No fog machine set up yet.\nSet its DMX channel under Lamps → Fog machine.",
 
@@ -242,11 +240,6 @@
         "Maximal 32 Cues.": "Maximum 32 cues.", "Cue-Liste gespeichert.": "Cue list saved.",
         "Die Cue-Liste ist leer.": "The cue list is empty.",
 
-        // --- Virtual stage ---
-        "Virtuelle Bühne": "Virtual stage",
-        "Zeigt live, was an die Lampen gesendet wird (Farbe, Helligkeit, bei Moving Heads die Position).":
-            "Shows live what is sent to the lamps (color, brightness, position for moving heads).",
-        "Noch keine Lampen angelegt (Seite Lampen).": "No lamps set up yet (Lamps page).",
 
         // --- Wi-Fi page ---
         "WLAN Konfiguration": "Wi-Fi configuration", "WLAN Netzwerke": "Wi-Fi networks",

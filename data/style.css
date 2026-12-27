@@ -503,29 +503,6 @@ body.has-dock #toast { bottom: 140px; }
 .cue-row input[type="number"] { width: 70px; }
 .cue-nr { width: 20px; text-align: right; color: var(--muted); font-size: 12px; }
 
-/* Virtual stage */
-.stage { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 12px; margin-top: 6px; }
-.stage-fx { text-align: center; cursor: pointer; }
-.stage-lamp {
-    position: relative;
-    width: 46px; height: 46px;
-    margin: 0 auto;
-    border-radius: 50%;
-    background: #000;
-    border: 2px solid #333;
-    transition: background .1s;
-}
-.stage-dot {
-    position: absolute;
-    width: 8px; height: 8px;
-    margin: -4px 0 0 -4px;
-    border-radius: 50%;
-    background: #fff;
-    border: 1px solid #000;
-    left: 50%; top: 50%;
-}
-.stage-name { font-size: 11px; color: #aaa; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* Foldable sections */
 details.fold > summary {
     cursor: pointer;

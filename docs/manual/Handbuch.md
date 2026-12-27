@@ -164,11 +164,6 @@ Feste Abläufe: Jeder Cue ruft ein Preset auf und läuft eine bestimmte Zeit (in
 **+ Cue**, **Liste speichern**, **Endlos wiederholen**, **▶ Start**, **⏭ Nächster**, **■ Stopp**.
 Start beendet die Auto‑Show.
 
-### 3.10 Virtuelle Bühne
-
-Zeigt live, was an die Lampen geht (Farbe, Helligkeit, bei Moving Heads die Position).
-Tippen auf eine Lampe lässt sie zum Wiederfinden blinken.
-
 ---
 
 ## 4. Tasten – Stimmungen auf Knopfdruck

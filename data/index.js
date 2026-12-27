@@ -120,7 +120,6 @@ function loadConfig() {
                 document.getElementById("levelDim").checked = !!data.levelDim;
                 document.getElementById("levelDimDepth").value = String(data.levelDimDepth);
             }
-            buildStage(data);
             if (data.userChases) setUserChases(data.userChases);
             if (data.autoShowSmart !== undefined) document.getElementById("autoShowSmart").checked = data.autoShowSmart;
             if(data.groups) showGroups(data.groups, data.fixtures || []);
@@ -403,62 +402,6 @@ function setMasterTo(v) {
     document.getElementById("masterVal").textContent = v;
     saveMaster(v);
 }
-
-// --- Virtual stage: compute colors from the sent DMX values ---
-let stageItems = [];
-function buildStage(cfg) {
-    const box = document.getElementById("stage");
-    box.innerHTML = "";
-    stageItems = [];
-    (cfg.fixtures || []).forEach((fx, index) => {
-        const def = (cfg.fixtureTypes || {})[fx.type];
-        if (!def) return;
-        const el = document.createElement("div");
-        el.className = "stage-fx";
-        const lamp = document.createElement("div");
-        lamp.className = "stage-lamp";
-        const dot = document.createElement("div");
-        dot.className = "stage-dot";
-        if (def.offsetPan >= 0) lamp.appendChild(dot);
-        const name = document.createElement("div");
-        name.className = "stage-name";
-        name.dataset.noi18n = "";
-        name.textContent = fx.name;
-        el.append(lamp, name);
-        box.appendChild(el);
-        el.title = "Tippen: Lampe blinkt 5 s";
-        el.onclick = () => fetch("/api/identify?id=" + index);
-        stageItems.push({ base: fx.start - 1, def, lamp, dot });
-    });
-    if (!stageItems.length) box.innerHTML = "<div class='preset-hint'>Noch keine Lampen angelegt (Seite Lampen).</div>";
-}
-
-function drawStage(data) {
-    const val = (base, off) => (off >= 0 && base + off < data.length) ? data[base + off] : -1;
-    stageItems.forEach(it => {
-        const d = it.def;
-        let dim = val(it.base, d.offsetDimmer); dim = dim < 0 ? 1 : dim / 255;
-        let r = Math.max(0, val(it.base, d.offsetR)), g = Math.max(0, val(it.base, d.offsetG));
-        let b = Math.max(0, val(it.base, d.offsetB)), w = Math.max(0, val(it.base, d.offsetW));
-        r = Math.min(255, (r + w) * dim); g = Math.min(255, (g + w) * dim); b = Math.min(255, (b + w) * dim);
-        const col = `rgb(${r | 0},${g | 0},${b | 0})`;
-        it.lamp.style.background = col;
-        it.lamp.style.boxShadow = (r + g + b > 30) ? `0 0 18px ${col}` : "none";
-        if (d.offsetPan >= 0) {
-            const pan = val(it.base, d.offsetPan), tilt = val(it.base, d.offsetTilt);
-            it.dot.style.left = (Math.max(0, pan) / 255 * 100) + "%";
-            it.dot.style.top = (Math.max(0, tilt) / 255 * 100) + "%";
-        }
-    });
-}
-
-let dmxBusy = false;   // only one request at a time (weak Wi-Fi: don't pile up)
-setInterval(() => {
-    if (dmxBusy || document.hidden || !document.getElementById("stageCard").open || !stageItems.length) return;
-    dmxBusy = true;
-    fetch("/api/dmx", { cache: "no-store" }).then(r => r.arrayBuffer())
-        .then(buf => drawStage(new Uint8Array(buf))).catch(() => {}).finally(() => dmxBusy = false);
-}, 150);
 
 // --- Spectrum ---
 // --- Level + spectrum: animated in the browser's own rhythm ---
