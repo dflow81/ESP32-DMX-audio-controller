@@ -7,3 +7,4 @@
 data/config.json
 /platformio_local*.ini
 data/version.txt
+tools/.pads_before_test.json

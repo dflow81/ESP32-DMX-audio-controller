@@ -219,13 +219,19 @@ start a preset and set the ceiling light to 20 %.
    - **Light action** with preset, effect or color selection,
    - **Behavior**: latch or hold (fixed for strobe/flash and cue list/auto show),
    - **Room light**: *don't change*, *Off* or *dim to …* 1–100 %.
+   - **Master**: *don't change* or *set to …* 0–255. Applied after the light action, so it also wins
+     over a preset's master. A hold pad only changes it while pressed. The pad then shows e.g. "M 180".
    - **Drop detection**: *don't change*, *on* or *off* – e.g. a schlager pad without drops, an EDM
      pad with drops. A hold pad only switches it while pressed.
 3. **Apply** saves it in the controller right away; all devices see the new assignment.
    **Clear pad** frees the pad again.
 4. **Done** ends editing.
 
-A pad with only a room light value (no light action) is allowed. If the same pad was changed on
+A pad with only a room light value, master or drop choice (no light action) is allowed.
+
+The assignment is kept in the controller's settings memory and survives updates via Wi‑Fi, GitHub
+or USB (firmware/web UI). Only the full image `…-komplett.bin` at address 0x0 erases all settings
+(meant for new controllers) – download a backup first. If the same pad was changed on
 another device in the meantime, the page asks before overwriting.
 
 ### 4.4 Room light via Home Assistant

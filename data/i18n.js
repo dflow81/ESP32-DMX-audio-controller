@@ -412,7 +412,7 @@
         "Farbe": "Color", "Licht-Aktion": "Light action", "keine": "none", "Effekt": "Effect",
         "Blackout": "Blackout", "Blitz (weiß)": "Flash (white)", "Auto-Show an/aus": "Auto show on/off",
         "Lichtfarbe": "Light color", "Verhalten": "Behavior", "Einrasten": "Latch", "Halten": "Hold",
-        "nicht ändern": "don't change", "Aus": "Off", "dimmen auf …": "dim to …", "Helligkeit": "Brightness",
+        "nicht ändern": "don't change", "Aus": "Off", "dimmen auf …": "dim to …", "Helligkeit": "Brightness", "setzen auf …": "set to …", "Wert": "Value",
         "Taste leeren": "Clear pad", "Schließen": "Close", "(fehlt)": "(missing)",
         "Raumlicht in Home Assistant einrichten": "Set up the room light in Home Assistant",
         "Der Controller sendet beim Drücken einer Taste mit Raumlicht-Wert per MQTT {\"brightness\": N} (0 = Aus); beim ersten Dimmen merkt sich Home Assistant vorher den Zustand der Lampen. Erneutes Antippen der leuchtenden Taste (oder Loslassen einer Halte-Taste) sendet {\"restore\": true} und stellt diesen Zustand wieder her. Diese Automation in Home Assistant einfügen (Einstellungen → Automationen → Neue Automation → ⋮ → In YAML bearbeiten) und light.wohnzimmer durch die eigenen Lampen ersetzen. Belegte Einrast-Tasten erscheinen in Home Assistant außerdem als Knöpfe.":

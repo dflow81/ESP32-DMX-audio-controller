@@ -4,7 +4,9 @@
 Aufruf:  python3 tools/test_pads.py [testname ...]     (ohne Namen: alle)
 Umgebung: DMX_HOST (Standard 192.168.178.163)
 
-Jeder Test stellt danach die vorherige Belegung wieder her.
+Jeder Test stellt danach die vorherige Belegung wieder her. Die Belegung vor dem ersten Test
+steht außerdem in tools/.pads_before_test.json: Bricht ein Lauf ab (Controller ohne Strom,
+Strg+C), stellt der nächste Lauf sie zuerst wieder her.
 """
 import json
 import os
@@ -53,7 +55,31 @@ def save(pad_list, rev):
 
 
 def empty_pad():
-    return {"name": "", "color": "#4fc3f7", "hold": False, "act": "none", "param": "", "room": -1, "drop": -1}
+    return {"name": "", "color": "#4fc3f7", "hold": False, "act": "none", "param": "", "room": -1, "drop": -1,
+            "master": -1}
+
+
+SAFE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".pads_before_test.json")
+
+
+def protect_pads():
+    """Vor dem Lauf: eine liegengebliebene Sicherung (abgebrochener Lauf) zurückspielen,
+    sonst die jetzige Belegung sichern."""
+    if os.path.exists(SAFE_FILE):
+        saved = json.load(open(SAFE_FILE))
+        st, txt = save(saved, pads()["rev"])
+        assert st == 200, f"Sicherung zurückspielen → {st} {txt}"
+        print("Belegung aus abgebrochenem Lauf wiederhergestellt")
+    else:
+        json.dump(pads()["pads"], open(SAFE_FILE, "w"))
+
+
+def unprotect_pads():
+    """Nach dem Lauf: Belegung prüfen und die Sicherung entfernen."""
+    saved = json.load(open(SAFE_FILE))
+    if pads()["pads"] != saved:
+        save(saved, pads()["rev"])
+    os.remove(SAFE_FILE)
 
 
 def with_pads(changes):
@@ -140,7 +166,8 @@ def t_drop_toggle():
         req(f"/api/setDrop?on={int(before)}")
 
 
-PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20, "drop": 1}
+PARTY = {"name": "Party", "color": "#ff00aa", "hold": False, "act": "preset", "param": "2", "room": 20, "drop": 1,
+         "master": 180}
 
 
 def t_save_roundtrip():
@@ -251,6 +278,7 @@ def t_press_blackout_toggles():
 
 def t_press_stops_autoshow():
     with Restore():
+        req("/api/settings?autoShow=0")   # start without auto show (it may be on on the device)
         with_pads({0: {"name": "P2", "act": "preset", "param": "2"},
                    1: {"name": "AS", "act": "autoshow"}})
         assert press(2)[0] == 200
@@ -714,12 +742,49 @@ def t_mqtt_room():
         sock.close()
 
 
+# ---------------- Master pro Taste ----------------
+
+def t_press_sets_master():
+    with Restore():
+        with_pads({0: {"name": "M", "master": 200}})
+        req("/api/setMaster?value=50")
+        assert press(1)[0] == 200
+        assert status()["master"] == 200, status()["master"]
+
+
+def t_preset_pad_master_wins():
+    """Ein Preset bringt seinen eigenen Master mit; der Wert der Taste gilt danach."""
+    with Restore():
+        with_pads({0: {"name": "P2", "act": "preset", "param": "2", "master": 17}})
+        assert press(1)[0] == 200
+        assert status()["master"] == 17, status()["master"]
+
+
+def t_hold_master_restored():
+    with Restore():
+        with_pads({0: {"name": "MH", "hold": True, "act": "strobe", "master": 255}})
+        req("/api/setMaster?value=40")
+        assert press(1, "down")[0] == 200
+        assert status()["master"] == 255, status()["master"]
+        press(1, "up")
+        assert status()["master"] == 40, status()["master"]
+
+
+def t_master_saved():
+    with Restore():
+        with_pads({0: {"name": "M", "master": 99}})
+        assert pads()["pads"][0]["master"] == 99
+        with_pads({0: {"name": "M", "master": 999}})
+        assert pads()["pads"][0]["master"] == 255   # begrenzt
+
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 
 def main():
     names = sys.argv[1:] or list(TESTS)
     failed = 0
+    protect_pads()
     for n in names:
         try:
             TESTS[n]()
@@ -729,6 +794,7 @@ def main():
         except Exception as e:
             failed += 1
             print(f"FAIL {n}: {type(e).__name__}: {e}")
+    unprotect_pads()
     print(f"{len(names) - failed}/{len(names)} ok")
     sys.exit(1 if failed else 0)
 

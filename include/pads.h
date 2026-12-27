@@ -17,6 +17,7 @@ struct Pad {
     String param;               // preset name, effect name or "#rrggbb"
     int room = -1;              // room light: -1 = don't change, 0 = off, 1…100 %
     int drop = -1;              // drop detection: -1 = don't change, 0 = off, 1 = on
+    int master = -1;            // master: -1 = don't change, 0…255 (after the light action)
 };
 
 // Fixes a pad's values: strobe/flash only hold, cue/auto show only latch, limits

@@ -222,13 +222,20 @@ dimmen – z. B. „Party“: Preset starten und Deckenlicht auf 20 %.
    - **Licht‑Aktion** mit Preset‑, Effekt‑ oder Farbauswahl,
    - **Verhalten**: Einrasten oder Halten (bei Strobe/Blitz und Cue/Auto‑Show fest vorgegeben),
    - **Raumlicht**: *nicht ändern*, *Aus* oder *dimmen auf …* 1–100 %.
+   - **Master**: *nicht ändern* oder *setzen auf …* 0–255. Gilt nach der Licht‑Aktion, also auch
+     gegen den Master eines Presets. Eine Halte‑Taste stellt ihn nur um, solange sie gedrückt ist.
+     Auf der Taste steht dann z. B. „M 180“.
    - **Drop‑Erkennung**: *nicht ändern*, *an* oder *aus* – z. B. Schlager‑Taste ohne Drops,
      EDM‑Taste mit Drops. Eine Halte‑Taste stellt sie nur um, solange sie gedrückt ist.
 3. **Übernehmen** speichert sofort im Controller; alle Geräte sehen die neue Belegung.
    **Taste leeren** macht die Taste wieder frei.
 4. **Fertig** beendet das Bearbeiten.
 
-Eine Taste nur mit Raumlicht (ohne Licht‑Aktion) ist erlaubt. Wurde dieselbe Taste inzwischen auf
+Eine Taste nur mit Raumlicht, Master oder Drop‑Wahl (ohne Licht‑Aktion) ist erlaubt.
+
+Die Belegung steht im Einstellungsspeicher des Controllers und bleibt bei Updates über WLAN,
+GitHub oder USB (Firmware/Weboberfläche) erhalten. Nur das Komplett‑Image `…-komplett.bin` ab
+Adresse 0x0 löscht alle Einstellungen (für neue Controller) – vorher ein Backup laden. Wurde dieselbe Taste inzwischen auf
 einem anderen Gerät geändert, fragt die Seite vor dem Überschreiben nach.
 
 ### 4.4 Raumlicht über Home Assistant
