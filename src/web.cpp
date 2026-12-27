@@ -31,6 +31,7 @@ volatile bool configSaveNow = false;
 // (a file system update always restarts the ESP). With "no-cache" the browser asks
 // every time and gets a short 304 as long as nothing has changed.
 static String fsEtag;
+static bool fsZipped = false;   // image built by gzip_fs.py: every web file exists as "<file>.gz" only
 
 static void computeFsEtag() {
     uint32_t crc = 0;
@@ -45,27 +46,51 @@ static void computeFsEtag() {
     char tag[16];
     snprintf(tag, sizeof(tag), "\"%08lx\"", (unsigned long)crc);
     fsEtag = tag;
+    // Decided once: asking LittleFS for a missing file logs an error line each time (slow)
+    fsZipped = LittleFS.exists("/index.html.gz");
 }
 
 // At most this many files are sent at once; further requests wait (paused) instead of
 // failing. Each running file response holds ~5 KB of internal RAM – a browser opens
 // 6 connections per page, so two devices opening the page at once ran the RAM dry.
 // All of this runs in the web server task (handlers and disconnect callbacks).
-#define WEB_MAX_FILE_SENDS  3
+#define WEB_MAX_FILE_SENDS  2
 #define WEB_MAX_FILE_QUEUE 24
 struct QueuedFile {
     AsyncWebServerRequestPtr req;
     const char *path;   // string literals only
     const char *type;
 };
+// Every web file (pages and their scripts): served via sendWebFile
+static const char *const WEB_FILES[][3] = {   // URL, file, type
+    {"/", "/index.html", "text/html"}, {"/wifi", "/wifi.html", "text/html"},
+    {"/dmxconfig", "/dmxconfig.html", "text/html"}, {"/mh", "/moving_head.html", "text/html"},
+    {"/monitor", "/monitor.html", "text/html"}, {"/lauflicht", "/lauflicht.html", "text/html"},
+    {"/pads", "/pads.html", "text/html"}, {"/moving_head.html", "/moving_head.html", "text/html"},
+    {"/style.css", "/style.css", "text/css"}, {"/index.js", "/index.js", "application/javascript"},
+    {"/i18n.js", "/i18n.js", "application/javascript"}, {"/app.js", "/app.js", "application/javascript"},
+    {"/nipplejs.min.js", "/nipplejs.min.js", "application/javascript"}, {"/logo.svg", "/logo.svg", "image/svg+xml"},
+};
+
+static bool isWebFileUrl(const String &url) {
+    for (auto &f : WEB_FILES) if (url == f[0]) return true;
+    return false;
+}
+
+static bool heapLow();
+
 static std::deque<QueuedFile> fileQueue;
 static int fileSends = 0;
+static uint32_t busyHeap = 0, busyQueue = 0;   // 503s since boot, by reason
+
+WebFileStats webFileStats() { return { fileSends, (int)fileQueue.size(), busyHeap, busyQueue }; }
 
 static void startFileSend(AsyncWebServerRequest *req, const char *path, const char *type);
 
 static void fileSendDone() {
     fileSends--;
-    while (fileSends < WEB_MAX_FILE_SENDS && !fileQueue.empty()) {
+    // Low RAM: wait for the next finished send – but always keep one running, so the queue moves
+    while (fileSends < WEB_MAX_FILE_SENDS && !fileQueue.empty() && (fileSends == 0 || !heapLow())) {
         QueuedFile q = fileQueue.front();
         fileQueue.pop_front();
         if (auto r = q.req.lock()) startFileSend(r.get(), q.path, q.type);   // gone = client left
@@ -73,7 +98,9 @@ static void fileSendDone() {
 }
 
 static void startFileSend(AsyncWebServerRequest *req, const char *path, const char *type) {
-    AsyncWebServerResponse *res = req->beginResponse(LittleFS, path, type);
+    // The image holds the web files gzip-compressed (gzip_fs.py); plain files still work
+    AsyncWebServerResponse *res = req->beginResponse(LittleFS, fsZipped ? String(path) + ".gz" : String(path), type);
+    if (fsZipped) res->addHeader("Content-Encoding", "gzip");
     res->addHeader("Cache-Control", "no-cache");
     res->addHeader("ETag", fsEtag);
     fileSends++;
@@ -86,9 +113,12 @@ static void sendWebFile(AsyncWebServerRequest *req, const char *path, const char
         req->send(304);
         return;
     }
-    if (!LittleFS.exists(path)) { req->send(404, "text/plain", "Datei fehlt - Dateisystem hochladen"); return; }
-    if (fileSends < WEB_MAX_FILE_SENDS) { startFileSend(req, path, type); return; }
+    if (!LittleFS.exists(fsZipped ? String(path) + ".gz" : String(path))) { req->send(404, "text/plain", "Datei fehlt - Dateisystem hochladen"); return; }
+    // A file is never refused for low RAM while another one is being sent: it waits for that
+    // one (a missing script would leave the page half built; browsers don't retry them)
+    if (fileSends == 0 || (fileSends < WEB_MAX_FILE_SENDS && !heapLow())) { startFileSend(req, path, type); return; }
     if (fileQueue.size() >= WEB_MAX_FILE_QUEUE) {
+        busyQueue++;
         AsyncWebServerResponse *res = req->beginResponse(503, "text/plain", "busy");
         res->addHeader("Retry-After", "1");
         req->send(res);
@@ -344,6 +374,10 @@ bool addressOk(AsyncWebServerRequest *req) {
 // (see the link watchdog in wifi.cpp).
 #define WEB_MIN_INTERNAL_HEAP  12000
 
+static bool heapLow() {
+    return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < WEB_MIN_INTERNAL_HEAP;
+}
+
 // Each TCP connection may otherwise queue TCP_SND_BUF (5.7 KB) of unsent data, which the
 // Wi-Fi driver copies once more: a browser's 6 parallel downloads per device were enough
 // to run the internal RAM dry. lwIP lowers snd_buf on every write and raises it by what
@@ -378,7 +412,9 @@ void setupWeb() {
     });
 
     server.addMiddleware([](AsyncWebServerRequest *req, ArMiddlewareNext next) {
-        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < WEB_MIN_INTERNAL_HEAP) {
+        // Web files wait in the file queue instead (sendWebFile)
+        if (heapLow() && !(req->method() == HTTP_GET && isWebFileUrl(req->url()))) {
+            busyHeap++;
             AsyncWebServerResponse *res = req->beginResponse(503, "text/plain", "busy");
             res->addHeader("Retry-After", "1");
             req->send(res);
@@ -422,15 +458,9 @@ void setupWeb() {
 
     // --- Static files (local on the ESP32) ---
     computeFsEtag();
-    static const char *const FILES[][2] = {
-        {"/style.css", "text/css"}, {"/index.js", "application/javascript"},
-        {"/i18n.js", "application/javascript"}, {"/app.js", "application/javascript"},
-        {"/nipplejs.min.js", "application/javascript"}, {"/logo.svg", "image/svg+xml"},
-        {"/moving_head.html", "text/html"},
-    };
-    for (auto &f : FILES) {
-        const char *path = f[0], *type = f[1];
-        server.on(path, HTTP_GET, [path, type](AsyncWebServerRequest *req){ sendWebFile(req, path, type); });
+    for (auto &f : WEB_FILES) {
+        const char *path = f[1], *type = f[2];
+        server.on(f[0], HTTP_GET, [path, type](AsyncWebServerRequest *req){ sendWebFile(req, path, type); });
     }
 
     // API: live status (incl. audio data for the UI)
@@ -462,15 +492,6 @@ void setupWeb() {
         if (type == WS_EVT_CONNECT) client->setCloseClientOnQueueFull(true);
     });
     server.addHandler(&ws);
-
-    // Navigation & default pages
-    server.on("/", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/index.html", "text/html"); });
-    server.on("/wifi", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/wifi.html", "text/html"); });
-    server.on("/dmxconfig", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/dmxconfig.html", "text/html"); });
-    server.on("/mh", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/moving_head.html", "text/html"); });
-    server.on("/monitor", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/monitor.html", "text/html"); });
-    server.on("/lauflicht", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/lauflicht.html", "text/html"); });
-    server.on("/pads", HTTP_GET, [](AsyncWebServerRequest *req){ sendWebFile(req, "/pads.html", "text/html"); });
 
     setupOTA(); // Update page /update + ArduinoOTA
 

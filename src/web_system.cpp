@@ -245,6 +245,13 @@ void registerSystemRoutes() {
         doc["heapFree"] = ESP.getFreeHeap();
         doc["heapMin"]  = ESP.getMinFreeHeap();
         doc["heapBlock"] = ESP.getMaxAllocHeap();   // largest free block (TLS needs ~16 KB at once)
+        doc["heapInternal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        WebFileStats fst = webFileStats();
+        JsonObject web = doc["web"].to<JsonObject>();
+        web["sends"] = fst.sends;
+        web["queued"] = fst.queued;
+        web["busyHeap"] = fst.busyHeap;
+        web["busyQueue"] = fst.busyQueue;
         nvs_stats_t nvs;                              // settings memory (20 KB, 32-byte entries)
         if (nvs_get_stats(NULL, &nvs) == ESP_OK) {
             JsonObject n = doc["nvs"].to<JsonObject>();

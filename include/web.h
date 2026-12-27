@@ -15,3 +15,7 @@ String buildStatusJson(bool beat);
 // Sends the live status via WebSocket to all browsers (call in loop()):
 // immediately on beat/drop, otherwise every 100 ms
 void handleLiveStatus();
+
+// File sending state for /api/load: running sends, queued requests, 503s since boot
+struct WebFileStats { int sends; int queued; uint32_t busyHeap; uint32_t busyQueue; };
+WebFileStats webFileStats();
