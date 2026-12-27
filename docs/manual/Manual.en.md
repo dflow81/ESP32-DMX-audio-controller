@@ -35,8 +35,8 @@ Home Assistant connection. Hardware, factory pinout and firmware installation ar
 4. **Add lamps.** Menu **Lamps**: choose the type, enter start address and count, **+ Add**,
    then **Save**. Use **Test** to check that the right lamp responds
    (→ [chapter 5](#5-lamps--dmx)).
-5. **Calibrate the microphone.** On the Live page under **Audio & drop → Calibrate microphone …**
-   (→ [chapter 3.6](#36-audio--drop)). The lights then react cleanly to the music in your room.
+5. **Calibrate the microphone.** Under **System → Microphone & standby → Calibrate microphone …**
+   (→ [chapter 9.7](#97-microphone-standby-device-version-maintenance)). The lights then react cleanly to the music in your room.
 6. **Change the passwords.** Under **System → Access & passwords** change the update and hotspot
    passwords – the factory defaults are public in the source code.
 
@@ -128,12 +128,7 @@ Tap to recall it; below the name you see what it contains (e.g. "Disco2 · 44 %"
 
 ### 3.6 Audio & drop
 
-- **Calibrate microphone …** – recommended once per room:
-  1. Music off, room quiet: **Measure silence (3 s)**
-  2. Music as loud as at the party: **Measure music (8 s)**
-  3. **Apply**
-- **Audio noise gate:** sensitivity in % of the calibrated threshold (100 = calibrated,
-  higher = only reacts to louder sound).
+- The microphone threshold and calibration are on the *System* page (→ [9.7](#97-microphone-standby-device-version-maintenance)).
 - **Brightness follows volume:** lamps get darker when the music is quiet (light to full).
 - **Drop detection:** detects the "drop": after a groove (at least 8 kicks in a row) no kick comes for
   1.5–30 s, then the kick comes back strong. A sudden energy jump during the groove counts as well.
@@ -147,14 +142,12 @@ Tap to recall it; below the name you see what it contains (e.g. "Disco2 · 44 %"
 - **Groups:** lamps are assigned to one of up to 4 groups on the *Lamps* page. Each group can have its
   own effect and color; without its own effect it follows the main effect.
 
-### 3.8 Automation (auto show, standby)
+### 3.8 Auto show
 
 - **Auto show:** steps through the presets every 16/32/64/128 beats.
   **by music energy** picks a preset that matches the music instead (calm/medium/wild, see ⚡ on the
   presets) and switches immediately on a drop.
-- **Standby after … without music:** when no music plays for that long, the controller switches to a
-  calm scene (chosen preset or just dimmed). When the music returns it continues where it was. If
-  someone changes something in the meantime, their setting stays.
+- The **standby** without music is set on the *System* page (→ [9.7](#97-microphone-standby-device-version-maintenance)).
 
 ### 3.9 Cue list
 
@@ -410,8 +403,17 @@ Home Assistant finds the controller automatically and creates:
 | **Buttons** for each assigned latched pad | trigger the pad (→ [4.4](#44-room-light-via-home-assistant)) |
 | **Aktive Taste** (sensor) | name of the lit pad |
 
-### 9.7 Device, version, maintenance
+### 9.7 Microphone, standby, device, version, maintenance
 
+- **Calibrate microphone …** – recommended once per room:
+  1. Music off, room quiet: **Measure silence (3 s)**
+  2. Music as loud as at the party: **Measure music (8 s)**
+  3. **Apply**
+- **Audio noise gate:** sensitivity in % of the calibrated threshold (100 = calibrated,
+  higher = only reacts to louder sound).
+- **Standby after … without music:** when no music plays for that long, the controller switches to a
+  calm scene (chosen preset or just dimmed). When the music returns it continues where it was. If
+  someone changes something in the meantime, their setting stays.
 - **Turn display off after …:** protects the OLED from burn‑in; it is dimmed after half the time.
   Music, interaction or a button wake it up.
 - **Version:** installed firmware and interface, **Check for updates**.

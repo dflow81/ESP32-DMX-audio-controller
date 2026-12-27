@@ -260,7 +260,6 @@ String buildStatusJson(bool beat) {
                  (timerActive(state.fogUntil, now) || timerActive(state.manualFogUntil, now));
     JsonArray spec = doc["spec"].to<JsonArray>();
     for (int i = 0; i < 16; i++) spec.add(state.spectrum[i]);
-    doc["audioThreshold"] = state.audioThreshold; // For slider sync
 
     String json;
     serializeJson(doc, json);

@@ -221,7 +221,10 @@
         "eigener Effekt": "own effect",
 
         // --- Automation ---
-        "Automatik (Auto-Show, Standby)": "Automation (auto show, standby)",
+        "Mikrofon & Standby": "Microphone & standby",
+        "Auto-Show": "Auto show",
+        "Die Schwelle trennt Musik von Raumgeräusch; Einmessen stellt sie passend zum Mikrofon ein. Ohne Musik geht der Controller nach der eingestellten Zeit in den Standby.":
+            "The threshold separates music from room noise; calibrating sets it to suit the microphone. Without music the controller goes into standby after the set time.",
         "Auto-Show: Presets durchschalten alle": "Auto show: cycle presets every",
         "16 Beats": "16 beats", "32 Beats": "32 beats", "64 Beats": "64 beats", "128 Beats": "128 beats",
         "nach Musik-Energie": "by music energy", "Musik gerade:": "Music now:",

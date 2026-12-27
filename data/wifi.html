@@ -155,6 +155,41 @@
             z. B. das Mosquitto-Add-on in Home Assistant.</p>
     </section>
 
+    <!-- ===================== MICROPHONE & STANDBY ===================== -->
+    <section class="card">
+        <div class="card-head"><h2>Mikrofon &amp; Standby</h2></div>
+        <div class="slider-head"><span>Audio Noise Gate</span><span class="val" id="thresholdVal">45</span></div>
+        <input type="range" id="threshold" min="0" max="200" value="45"
+               oninput="document.getElementById('thresholdVal').textContent = this.value"
+               onchange="fetch('/api/setThreshold?value=' + this.value).then(saved, offline)">
+        <div id="calHint" class="hint" style="display:none;">(% der eingemessenen Schwelle, 100 = eingemessen)</div>
+        <button class="btn-small" onclick="toggleCal()">Mikrofon einmessen …</button>
+        <div id="calPanel" class="cal-panel" style="display:none;">
+            <div class="cal-step">1. Musik aus, Raum ruhig:
+                <button onclick="calStep('silence')">Stille messen (3 s)</button> <span id="calSil"></span></div>
+            <div class="cal-step">2. Musik so laut wie auf der Party:
+                <button onclick="calStep('music')">Musik messen (8 s)</button> <span id="calMus"></span></div>
+            <div class="cal-step">3. <button class="btn-save" onclick="calStep('apply')">Übernehmen</button></div>
+            <div class="cal-bar"><div id="calFill"></div></div>
+            <div id="calMsg" class="hint"></div>
+        </div>
+        <div class="opt-row">
+            <span>Standby nach</span>
+            <select id="standbyMin" onchange="saveStandby()">
+                <option value="0">aus</option>
+                <option value="5">5 Min</option>
+                <option value="10">10 Min</option>
+                <option value="15">15 Min</option>
+                <option value="30">30 Min</option>
+                <option value="60">60 Min</option>
+            </select>
+            <span>ohne Musik:</span>
+            <select id="standbyPreset" onchange="saveStandby()"></select>
+        </div>
+        <p class="hint">Die Schwelle trennt Musik von Raumgeräusch; Einmessen stellt sie passend zum Mikrofon ein.
+            Ohne Musik geht der Controller nach der eingestellten Zeit in den Standby.</p>
+    </section>
+
     <!-- ===================== DEVICE ===================== -->
     <section class="card">
         <div class="card-head"><h2>Gerät</h2></div>
@@ -354,7 +389,16 @@ function loadNet() {
         document.getElementById("scheduleEnd").value = sch.end || "02:00";
         document.getElementById("scheduleTime").textContent = sch.time || "noch keine (kein Internet?)";
         document.getElementById("displayOffMin").value = String(cfg.displayOffMin ?? 15);
-        loadSchedulePresets(sch.preset || "");
+        if (cfg.audioThreshold !== undefined) {
+            document.getElementById("threshold").value = cfg.audioThreshold;
+            document.getElementById("thresholdVal").textContent = cfg.audioThreshold;
+        }
+        document.getElementById("calHint").style.display = cfg.calibrated ? "" : "none";
+        const sbMin = document.getElementById("standbyMin"), sbVal = String(cfg.standbyMin ?? 0);
+        if (![...sbMin.options].some(o => o.value === sbVal))   // value from elsewhere (API, older version)
+            sbMin.appendChild(new Option(sbVal + " Min", sbVal));
+        sbMin.value = sbVal;
+        loadSchedulePresets(sch.preset || "", cfg.standbyPreset || "");
     });
 }
 
@@ -400,13 +444,63 @@ function savePasswords() {
 }
 
 // ---------- Schedule, Art-Net, display ----------
-function loadSchedulePresets(selected) {
+// Preset choices for the schedule and the standby (names the user typed: never translated)
+function loadSchedulePresets(selected, standbySel) {
     fetch("/api/presets").then(r => r.json()).then(list => {
-        const sel = document.getElementById("schedulePreset");
-        sel.innerHTML = "";
-        sel.appendChild(new Option("– keins –", ""));
-        list.forEach(p => sel.appendChild(new Option(p.name, p.name)));
-        sel.value = selected;
+        const fill = (id, none, value) => {
+            const sel = document.getElementById(id);
+            sel.innerHTML = "";
+            sel.appendChild(new Option(none, ""));
+            list.forEach(p => { const o = new Option(p.name, p.name); o.dataset.noi18n = ""; sel.appendChild(o); });
+            sel.value = value;
+        };
+        fill("schedulePreset", "– keins –", selected);
+        fill("standbyPreset", "nur dimmen (20 %)", standbySel);
+    });
+}
+
+function saveStandby() {
+    const min = document.getElementById("standbyMin").value;
+    const preset = document.getElementById("standbyPreset").value;
+    fetch(`/api/settings?standbyMin=${min}&standbyPreset=${encodeURIComponent(preset)}`).then(saved, offline);
+}
+
+// ---------- Microphone calibration ----------
+let calTimer = null, calMeasuring = false;
+function toggleCal() {
+    const p = document.getElementById("calPanel");
+    p.style.display = p.style.display === "none" ? "" : "none";
+    if (p.style.display === "") calPoll();
+}
+
+function calShow(st) {
+    document.getElementById("calSil").textContent = st.silence ? "✓" : "";
+    document.getElementById("calMus").textContent = st.music ? "✓" : "";
+    document.getElementById("calFill").style.width = (st.phase ? st.progress : 0) + "%";
+    if (st.message) document.getElementById("calMsg").textContent = st.message;
+}
+
+function calPoll() {
+    fetch("/api/calibrate").then(r => r.json()).then(st => {
+        calShow(st);
+        clearTimeout(calTimer);
+        if (st.phase) calTimer = setTimeout(calPoll, 300);
+        else if (calMeasuring) {
+            calMeasuring = false;
+            document.getElementById("calMsg").textContent = "Messung fertig.";
+        }
+    });
+}
+
+function calStep(step) {
+    if (step === "silence" || step === "music") {
+        calMeasuring = true;
+        document.getElementById("calMsg").textContent = "Messe … bitte warten";
+    }
+    fetch("/api/calibrate?step=" + step).then(r => r.json()).then(st => {
+        calShow(st);
+        if (step === "apply" && st.ok) loadNet();   // the slider is now at 100
+        if (st.phase) calPoll();
     });
 }
 

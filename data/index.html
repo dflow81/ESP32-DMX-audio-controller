@@ -127,22 +127,6 @@
 
     <details class="card fold" id="foldAudio">
         <summary>Audio &amp; Drop</summary>
-        <div class="slider-head"><span>Audio Noise Gate</span><span class="val" id="thresholdVal">45</span></div>
-        <input type="range" id="threshold" min="0" max="200" value="45"
-               oninput="previewThreshold(this.value)"
-               onchange="saveThreshold(this.value)">
-        <div id="calHint" class="preset-hint mt0" style="display:none;">(% der eingemessenen Schwelle, 100 = eingemessen)</div>
-        <button class="btn-small" onclick="toggleCal()">Mikrofon einmessen …</button>
-        <div id="calPanel" class="cal-panel" style="display:none;">
-            <div class="cal-step">1. Musik aus, Raum ruhig:
-                <button onclick="calStep('silence')">Stille messen (3 s)</button> <span id="calSil"></span></div>
-            <div class="cal-step">2. Musik so laut wie auf der Party:
-                <button onclick="calStep('music')">Musik messen (8 s)</button> <span id="calMus"></span></div>
-            <div class="cal-step">3. <button class="btn-save" onclick="calStep('apply')">Übernehmen</button></div>
-            <div class="cal-bar"><div id="calFill"></div></div>
-            <div id="calMsg" class="preset-hint"></div>
-        </div>
-
         <div class="opt-row">
             <label><input type="checkbox" id="levelDim" onchange="saveLevelDim()"> Helligkeit folgt Lautstärke</label>
             <select id="levelDimDepth" onchange="saveLevelDim()">
@@ -205,7 +189,7 @@
     </details>
 
     <details class="card fold" id="foldAuto">
-        <summary>Automatik (Auto-Show, Standby)</summary>
+        <summary>Auto-Show</summary>
         <div class="opt-row mt0">
             <label><input type="checkbox" id="autoShow" onchange="saveAutoShow()"> Auto-Show: Presets durchschalten alle</label>
             <select id="showBeats" onchange="saveAutoShow()">
@@ -218,19 +202,6 @@
         <div class="opt-row">
             <label><input type="checkbox" id="autoShowSmart" onchange="saveAutoShow()"> nach Musik-Energie</label>
             <span class="preset-hint mt0">Musik gerade: <b id="energyNow">–</b>. Presets mit ⚡ als ruhig/mittel/wild markieren.</span>
-        </div>
-        <div class="opt-row">
-            <span>Standby nach</span>
-            <select id="standbyMin" onchange="saveStandby()">
-                <option value="0">aus</option>
-                <option value="5">5 Min</option>
-                <option value="10">10 Min</option>
-                <option value="15">15 Min</option>
-                <option value="30">30 Min</option>
-                <option value="60">60 Min</option>
-            </select>
-            <span>ohne Musik:</span>
-            <select id="standbyPreset" onchange="saveStandby()"></select>
         </div>
     </details>
 

@@ -130,20 +130,10 @@ function loadConfig() {
                 document.getElementById("fogBtn").classList.toggle("unconfigured", !hasFog);
                 document.getElementById("fogOnDrop").checked = !!data.fog.onDrop;
             }
-            if(data.standbyMin !== undefined) {
-                document.getElementById("standbyMin").value = String(data.standbyMin);
-                standbyPresetName = data.standbyPreset || "";
-                document.getElementById("standbyPreset").value = standbyPresetName;
-            }
             if(data.cueLoop !== undefined) document.getElementById("cueLoop").checked = data.cueLoop;
-            document.getElementById("calHint").style.display = data.calibrated ? "" : "none";
             if(data.autoShow !== undefined) {
                 document.getElementById("autoShow").checked = data.autoShow;
                 document.getElementById("showBeats").value = String(data.showBeats);
-            }
-            if(data.audioThreshold !== undefined) {
-                document.getElementById("threshold").value = data.audioThreshold;
-                document.getElementById("thresholdVal").textContent = data.audioThreshold;
             }
         }
         setEffect(data.effect || "static", false);
@@ -289,17 +279,11 @@ function saveBeatSync() {
 
 // --- Drop reaction ---
 let dropPresetName = "";
-// Update all preset selectors (drop, standby, cue list)
+// Update all preset selectors (drop, cue list)
 let presetNames = [];
-let standbyPresetName = "";
 function fillPresetSelects(list) {
     presetNames = list.map(p => p.name);
     fillDropPresets(list);
-    const sb = document.getElementById("standbyPreset");
-    sb.innerHTML = "";
-    sb.appendChild(new Option("nur dimmen (20 %)", ""));
-    list.forEach(p => sb.appendChild(userOption(p.name)));
-    sb.value = standbyPresetName;
     renderCues();
 }
 
@@ -482,46 +466,6 @@ function saveFogOnDrop() {
     api("/api/settings?fogOnDrop=" + (document.getElementById("fogOnDrop").checked ? 1 : 0));
 }
 
-// --- Microphone calibration ---
-let calTimer = null;
-function toggleCal() {
-    const p = document.getElementById("calPanel");
-    p.style.display = p.style.display === "none" ? "" : "none";
-    if (p.style.display === "") calPoll();
-}
-
-function calShow(st) {
-    document.getElementById("calSil").textContent = st.silence ? "✓" : "";
-    document.getElementById("calMus").textContent = st.music ? "✓" : "";
-    document.getElementById("calFill").style.width = (st.phase ? st.progress : 0) + "%";
-    if (st.message) document.getElementById("calMsg").textContent = st.message;
-}
-
-let calMeasuring = false;   // a measurement is running (don't check the displayed text – it may be translated)
-function calPoll() {
-    fetch("/api/calibrate").then(r => r.json()).then(st => {
-        calShow(st);
-        clearTimeout(calTimer);
-        if (st.phase) calTimer = setTimeout(calPoll, 300);
-        else if (calMeasuring) {
-            calMeasuring = false;
-            document.getElementById("calMsg").textContent = "Messung fertig.";
-        }
-    });
-}
-
-function calStep(step) {
-    if (step === "silence" || step === "music") {
-        calMeasuring = true;
-        document.getElementById("calMsg").textContent = "Messe … bitte warten";
-    }
-    fetch("/api/calibrate?step=" + step).then(r => r.json()).then(st => {
-        calShow(st);
-        if (step === "apply" && st.ok) loadConfig(); // slider is now at 100
-        if (st.phase) calPoll();
-    });
-}
-
 // --- Color palette ---
 const PALETTE_MAX = 8;
 function showPalette(p) {
@@ -594,11 +538,6 @@ function showGroups(groups, fixtures) {
 }
 
 // --- Standby ---
-function saveStandby() {
-    const min = document.getElementById("standbyMin").value;
-    standbyPresetName = document.getElementById("standbyPreset").value;
-    api(`/api/settings?standbyMin=${min}&standbyPreset=${encodeURIComponent(standbyPresetName)}`);
-}
 
 // --- Cue list ---
 let cues = [];
@@ -797,8 +736,6 @@ function deletePreset(id, name) {
 
 function previewMaster(v) { document.getElementById("masterVal").textContent = v; }
 function saveMaster(v) { api("/api/setMaster?value=" + v); }
-function previewThreshold(v) { document.getElementById("thresholdVal").textContent = v; }
-function saveThreshold(v) { api("/api/setThreshold?value=" + v); }
 // Strobe button: while pressed send "on" every 250 ms (the ESP stops after 600 ms without signal)
 let strobeTimer = null;
 function strobeStart(e) {

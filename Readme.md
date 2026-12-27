@@ -140,7 +140,7 @@ Das Display bekommt 3,3 V.
 4. Auf der Seite **System** das eigene WLAN einrichten. Danach ist der Controller unter
    **`http://dmx-controller.local`** oder der IP erreichbar, die das Display anzeigt.
 5. Unter **Lampen** die Lampen anlegen (Startadresse, Typ, optional Gruppe) und mit **Test** prüfen.
-6. Auf der Seite **Live** unter **Audio & Drop** das **Mikrofon einmessen**.
+6. Auf der Seite **System** unter **Mikrofon & Standby** das **Mikrofon einmessen**.
 
 Alles Weitere zur Bedienung steht im [Handbuch](docs/manual/Handbuch.md).
 

@@ -35,8 +35,8 @@ in der [README](../../Readme.md); die Pins lassen sich unter *System → Anschl�
 4. **Lampen anlegen.** Menü **Lampen**: Typ wählen, Startadresse und Anzahl eintragen,
    **+ Hinzufügen**, dann **Speichern**. Mit **Test** prüfen, ob die richtige Lampe reagiert
    (→ [Kapitel 5](#5-lampen--dmx)).
-5. **Mikrofon einmessen.** Auf der Live‑Seite unter **Audio & Drop → Mikrofon einmessen …**
-   (→ [Kapitel 3.6](#36-audio--drop)). Danach reagiert das Licht sauber auf die Musik im Raum.
+5. **Mikrofon einmessen.** Unter **System → Mikrofon & Standby → Mikrofon einmessen …**
+   (→ [Kapitel 9.7](#97-mikrofon-standby-gerät-version-wartung)). Danach reagiert das Licht sauber auf die Musik im Raum.
 6. **Passwörter ändern.** Unter **System → Zugang & Passwörter** das Update‑ und das Hotspot‑Passwort
    ändern – die Werkseinstellungen stehen öffentlich im Quellcode.
 
@@ -130,12 +130,7 @@ Ein Preset speichert **Effekt, Farbe, Tempo, Master, Gruppen und Palette** unter
 
 ### 3.6 Audio & Drop
 
-- **Mikrofon einmessen …** – einmal pro Raum empfohlen:
-  1. Musik aus, Raum ruhig: **Stille messen (3 s)**
-  2. Musik so laut wie auf der Party: **Musik messen (8 s)**
-  3. **Übernehmen**
-- **Audio Noise Gate:** Empfindlichkeit in % der eingemessenen Schwelle (100 = eingemessen,
-  höher = reagiert nur auf Lauteres).
+- Mikrofon‑Schwelle und Einmessen stehen auf der Seite *System* (→ [9.7](#97-mikrofon-standby-gerät-version-wartung)).
 - **Helligkeit folgt Lautstärke:** Lampen werden bei leiser Musik dunkler (leicht bis voll).
 - **Drop‑Erkennung:** erkennt den „Drop“: Nach einem Groove (mindestens 8 Kicks am Stück) kommt
   1,5–30 s kein Kick, dann setzt der Kick kräftig wieder ein. Ein plötzlicher Energiesprung im Groove
@@ -149,14 +144,12 @@ Ein Preset speichert **Effekt, Farbe, Tempo, Master, Gruppen und Palette** unter
 - **Gruppen:** Lampen werden auf der Seite *Lampen* einer von bis zu 4 Gruppen zugeordnet. Jede Gruppe
   kann einen eigenen Effekt und eine eigene Farbe bekommen; ohne eigenen Effekt folgt sie dem Haupteffekt.
 
-### 3.8 Automatik (Auto-Show, Standby)
+### 3.8 Auto-Show
 
 - **Auto‑Show:** schaltet die Presets alle 16/32/64/128 Beats weiter.
   **nach Musik‑Energie** wählt stattdessen ein Preset, das zur Musik passt (ruhig/mittel/wild,
   siehe ⚡ bei den Presets) und wechselt sofort bei einem Drop.
-- **Standby nach … ohne Musik:** Läuft so lange keine Musik, wechselt der Controller in eine ruhige
-  Szene (gewähltes Preset oder nur gedimmt). Kommt Musik zurück, geht es dort weiter, wo es war.
-  Wer in der Zwischenzeit selbst etwas einstellt, behält seine Einstellung.
+- Den **Standby** ohne Musik stellst du auf der Seite *System* ein (→ [9.7](#97-mikrofon-standby-gerät-version-wartung)).
 
 ### 3.9 Cue-Liste
 
@@ -417,8 +410,17 @@ Home Assistant findet den Controller automatisch und legt an:
 | **Knöpfe** je belegter Einrast‑Taste | Taste auslösen (→ [4.4](#44-raumlicht-über-home-assistant)) |
 | **Aktive Taste** (Sensor) | Name der leuchtenden Taste |
 
-### 9.7 Gerät, Version, Wartung
+### 9.7 Mikrofon, Standby, Gerät, Version, Wartung
 
+- **Mikrofon einmessen …** – einmal pro Raum empfohlen:
+  1. Musik aus, Raum ruhig: **Stille messen (3 s)**
+  2. Musik so laut wie auf der Party: **Musik messen (8 s)**
+  3. **Übernehmen**
+- **Audio Noise Gate:** Empfindlichkeit in % der eingemessenen Schwelle (100 = eingemessen,
+  höher = reagiert nur auf Lauteres).
+- **Standby nach … ohne Musik:** Läuft so lange keine Musik, wechselt der Controller in eine ruhige
+  Szene (gewähltes Preset oder nur gedimmt). Kommt Musik zurück, geht es dort weiter, wo es war.
+  Wer in der Zwischenzeit selbst etwas einstellt, behält seine Einstellung.
 - **Display ausschalten nach …:** schützt das OLED vor dem Einbrennen; nach der halben Zeit wird es
   gedimmt. Musik, Bedienung oder ein Taster wecken es wieder.
 - **Version:** installierte Firmware und Oberfläche, **Nach Updates suchen**.

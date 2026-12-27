@@ -141,7 +141,7 @@ The display is powered with 3.3 V.
 4. Set up your Wi‑Fi on the **System** page. After that the controller is reachable at
    **`http://dmx-controller.local`** or the IP shown on the display.
 5. Add your lamps under **Lamps** (start address, type, optional group) and check them with **Test**.
-6. On the **Live** page, **calibrate the microphone** under **Audio & drop**.
+6. On the **System** page, **calibrate the microphone** under **Microphone & standby**.
 
 Everything else about operation is in the [manual](docs/manual/Manual.en.md).
 
