@@ -331,8 +331,9 @@ void taskAudio(void *pv) {
             state.beatStrength = 1.0f;
         }
 
-        // Locked BPM (tap tempo): beats come from an internal clock
-        if (state.bpmLocked && state.bpm >= 30) {
+        // Locked BPM (tap tempo): beats come from an internal clock – not while a sync master
+        // sends its beats (they would be counted twice)
+        if (state.bpmLocked && !state.syncReceiving && state.bpm >= 30) {
             unsigned long now = millis();
             unsigned long interval = (unsigned long)(60000.0f / state.bpm);
             unsigned long sync = state.clockSyncMs;

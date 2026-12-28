@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <AsyncUDP.h>
 #include <WiFi.h>
+#include <lwip/igmp.h>
+#include <lwip/tcpip.h>
 #include "netinput.h"
 #include "state.h"
 
@@ -92,13 +94,20 @@ static void onArtnetPacket(AsyncUDPPacket packet) {
     int portAddr = ((d[15] & 0x7F) << 8) | d[14]; // Net + SubUni
     if (portAddr != state.netUniverse - 1) return;
     int dmxLen = (d[16] << 8) | d[17];
-    storeDmx(d + 18, min(dmxLen, (int)len - 18));
+    if (dmxLen < 1 || dmxLen > 512 || 18 + dmxLen > (int)len) return;   // incomplete packet: ignore
+    storeDmx(d + 18, dmxLen);
 }
 
 // ------------------------------------------------------------
 // sACN / E1.31
 // ------------------------------------------------------------
 static const uint8_t ACN_ID[12] = {0x41, 0x53, 0x43, 0x2d, 0x45, 0x31, 0x2e, 0x31, 0x37, 0x00, 0x00, 0x00};
+
+// Several sources: the highest priority wins (E1.31 §6.2.3); a source counts as gone
+// after 2.5 s without data (network data loss, §6.7.1) or when it ends its stream.
+#define SACN_SOURCE_TIMEOUT_MS 2500
+static uint8_t sacnPrio = 0;
+static unsigned long sacnPrioMs = 0;
 
 static void onSacnPacket(AsyncUDPPacket packet) {
     const uint8_t *d = packet.data();
@@ -109,15 +118,42 @@ static void onSacnPacket(AsyncUDPPacket packet) {
 
     int universe = (d[113] << 8) | d[114];
     if (universe != state.netUniverse) return;
+    uint8_t options = d[112];
+    if (options & 0x80) return;                                   // preview data: not for output
+    uint8_t prio = d[108];
+    unsigned long now = millis();
+    bool bestGone = !sacnPrioMs || now - sacnPrioMs > SACN_SOURCE_TIMEOUT_MS;
+    if (prio < sacnPrio && !bestGone) return;                     // a higher priority source is active
+    if (options & 0x40) {                                         // stream terminated
+        if (prio >= sacnPrio) { sacnPrio = 0; sacnPrioMs = 0; }
+        return;
+    }
+    sacnPrio = prio;
+    sacnPrioMs = now;
     int count = ((d[123] << 8) | d[124]) - 1;                     // without start code
-    storeDmx(d + 126, min(count, (int)len - 126));
+    if (count < 1 || count > 512 || 126 + count > (int)len) return; // incomplete packet: ignore
+    storeDmx(d + 126, count);
 }
+
+// AsyncUDP::close() does not leave the multicast group (library: "todo"): done here,
+// in the lwIP thread, so universe changes don't pile up groups
+static ip4_addr_t sacnGroup;
+static bool sacnJoined = false;
+static void leaveGroup(void *arg) { igmp_leavegroup(IP4_ADDR_ANY4, (ip4_addr_t *)arg); }
 
 // ------------------------------------------------------------
 void setupNetInput() {
     artnetUdp.close();
     sacnUdp.close();
+    if (sacnJoined) {
+        static ip4_addr_t leaving;
+        leaving = sacnGroup;
+        sacnJoined = false;
+        tcpip_callback(leaveGroup, &leaving);
+    }
     netLastMs = 0;
+    sacnPrio = 0;
+    sacnPrioMs = 0;
     if (!state.netInput) return;
 
     if (artnetUdp.listen(ARTNET_PORT)) artnetUdp.onPacket(onArtnetPacket);
@@ -125,8 +161,11 @@ void setupNetInput() {
 
     // sACN is sent via multicast to 239.255.<universe hi>.<universe lo>
     IPAddress group(239, 255, (state.netUniverse >> 8) & 0xFF, state.netUniverse & 0xFF);
-    if (sacnUdp.listenMulticast(group, SACN_PORT)) sacnUdp.onPacket(onSacnPacket);
-    else Serial.println("sACN: Multicast konnte nicht geöffnet werden");
+    if (sacnUdp.listenMulticast(group, SACN_PORT)) {
+        sacnUdp.onPacket(onSacnPacket);
+        IP4_ADDR(&sacnGroup, 239, 255, (state.netUniverse >> 8) & 0xFF, state.netUniverse & 0xFF);
+        sacnJoined = true;
+    } else Serial.println("sACN: Multicast konnte nicht geöffnet werden");
 
     Serial.printf("Netzwerk-Eingang aktiv: Universum %d (Art-Net %d, sACN %d)\n",
                   state.netUniverse, state.netUniverse - 1, state.netUniverse);

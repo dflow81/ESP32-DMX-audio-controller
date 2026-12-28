@@ -146,7 +146,8 @@ void applySyncFromMaster() {
         publishBeat(now - p.beatAgeMs);
     }
     // Values from the radio are not trusted: any ESP32 in range can send packets
-    if (p.bpm > 0 && p.bpm <= 300 && !isnan(p.bpm)) state.bpm = p.bpm;
+    // 0 = the master hears no music: take that over too, instead of keeping the last tempo
+    if (p.bpm >= 0 && p.bpm <= 300 && !isnan(p.bpm)) state.bpm = p.bpm;
 
     // Drop (only if drop detection is enabled here)
     if (p.dropCount != lastMasterDrop) {
