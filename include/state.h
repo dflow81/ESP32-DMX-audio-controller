@@ -150,6 +150,8 @@ struct ControllerState {
     // DMX & fixtures
     uint8_t dmx[512];
     bool dimmable[512];          // Precomputed: channel is dimmed by the master
+    bool movement[512];          // Precomputed: pan/tilt/gobo/color wheel/prism/focus of a lamp
+                                 // (keeps its value on blackout; everything else goes to 0)
     int numChannels = 0;
     volatile bool otaActive = false; // OTA update/restore running → stop writing to flash
     volatile uint32_t rev = 0;      // counts changes to lists/settings → other browsers reload

@@ -3,6 +3,7 @@
 
 // Initializes the DMX interface (UART2, pins etc.)
 void setupDMX();
+void dmxSendBlack();   // all lamp + fog channels 0 (GitHub update mode)
 
 // Computes the BPM-based movements for active moving heads
 void updateMovements();

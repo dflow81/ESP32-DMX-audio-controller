@@ -98,7 +98,11 @@ void setFixtureColor(int index, uint8_t r, uint8_t g, uint8_t b, uint8_t w) {
 
     int base = fx.start - 1;
 
-    setChannel(base, def->offsetDimmer, 255);
+    // Lamps with color channels: dimmer fully open, the color does the rest.
+    // Lamps without (spot, beam: white + color wheel): the dimmer carries the brightness,
+    // otherwise the dark half of a strobe or a black color would stay fully lit.
+    bool hasColor = def->offsetR >= 0 || def->offsetG >= 0 || def->offsetB >= 0 || def->offsetW >= 0;
+    setChannel(base, def->offsetDimmer, hasColor ? 255 : max(max(r, g), max(b, w)));
     setChannel(base, def->offsetR, r);
     setChannel(base, def->offsetG, g);
     setChannel(base, def->offsetB, b);
@@ -150,6 +154,13 @@ static void dmxTask(void *param) {
         recordLoad(loadStats.dmxUs, loadStats.dmxMaxUs, micros() - t0);
         loadStats.dmxFrames++;
     }
+}
+
+// Update mode (no effect task): black on every channel of the lamps and the fog machine
+void dmxSendBlack() {
+    int total = constrain(max(state.numChannels, (int)state.fogChannel), 1, 512);
+    memset(sentOut, 0, total);
+    publishFrame(total);
 }
 
 void setupDMX() {
@@ -359,17 +370,20 @@ void updateDMXFromNetwork(const uint8_t *data, int len) {
     int total = constrain(max(len, state.numChannels), 1, 512);
     cancelFade();
 
-    // Fog button/automation also works during PC control (only overrides while active)
+    // Fog button/automation also works during PC control (only overrides while active).
+    // The fog channel always stays in the frame, so it gets its 0 after the burst.
     unsigned long now = millis();
     int fogIdx = state.fogChannel - 1;
     bool fogOn = fogIdx >= 0 && (timerActive(state.fogUntil, now) || timerActive(state.manualFogUntil, now));
-    if (fogOn) total = max(total, (int)state.fogChannel);
+    if (fogIdx >= 0) total = max(total, (int)state.fogChannel);
 
+    // Blackout: the PC may also drive channels no local lamp knows about → everything to 0
+    // except movement (pan/tilt & co. of known lamps, so heads don't swing home)
     bool dark = state.blackout;
     for (int i = 0; i < total; i++) {
         uint8_t v = i < len ? data[i] : 0;
         lastOut[i] = v; // so that the transition after Art-Net operation is clean
-        uint8_t out = (dark && isDimmableChannel(i)) ? 0 : v;
+        uint8_t out = (dark && !state.movement[i]) ? 0 : v;
         if (fogOn && i == fogIdx) out = state.fogLevel;
         sentOut[i] = out;
     }

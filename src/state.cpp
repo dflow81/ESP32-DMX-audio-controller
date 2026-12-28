@@ -270,9 +270,16 @@ static void markDimmable(int base, int offset) {
     if (ch >= 0 && ch < 512) state.dimmable[ch] = true;
 }
 
+static void markMovement(int base, int offset) {
+    if (offset < 0) return;
+    int ch = base + offset;
+    if (ch >= 0 && ch < 512) state.movement[ch] = true;
+}
+
 void updateDMXChannelCount() {
     int maxChannel = 0;
     memset(state.dimmable, 0, sizeof(state.dimmable));
+    memset(state.movement, 0, sizeof(state.movement));
 
     for (auto &fx : state.fixtures) {
         const FixtureDefinition *def = getFixtureDef(fx.type);
@@ -283,6 +290,9 @@ void updateDMXChannelCount() {
         // Apply the master only once: to the dimmer channel if present,
         // otherwise to the color channels (else the master would act quadratically)
         int base = fx.start - 1;
+        markMovement(base, def->offsetPan);
+        markMovement(base, def->offsetTilt);
+        for (int e = 0; e < EXTRA_COUNT; e++) markMovement(base, def->offsetExtra[e]);
         if (def->offsetDimmer >= 0) {
             markDimmable(base, def->offsetDimmer);
         } else {

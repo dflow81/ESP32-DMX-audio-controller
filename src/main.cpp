@@ -283,7 +283,11 @@ static int runEffectFrame(bool dropReaction, bool &wasStrobing) {
         if (hasEffect) runEffectOn(fx, sets[0], state.colorR, state.colorG, state.colorB, 0);
         for (int g = 1; g <= GROUP_COUNT; g++) {
             const GroupSettings &G = state.groups[g - 1];
-            if (sets[g].empty() || G.effect == "none") continue;
+            if (sets[g].empty()) continue;
+            if (G.effect == "none") {   // group "off": dark, not frozen on its last values
+                for (int i : sets[g]) setFixtureColor(i, 0, 0, 0, 0);
+                continue;
+            }
             runEffectOn(G.effect, sets[g], G.r, G.g, G.b, g);
             audioFx |= isAudioEffect(G.effect);
         }
@@ -438,6 +442,7 @@ void setup() {
     setupWiFi(); 
     setupWeb(); 
     if (ghUpdate) {
+        dmxSendBlack();          // no effect task here: the DMX task repeats this frame
         runGithubUpdateMode();   // restarts by itself when done
         return;
     }
