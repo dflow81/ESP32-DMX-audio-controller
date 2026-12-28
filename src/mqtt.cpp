@@ -107,6 +107,16 @@ static void publishPadDiscovery() {
     padsAnnounced = true;
 }
 
+// What the discovery announces that can change: preset names and used chase slots
+// (a change → announce again, so HA's preset and effect lists stay current)
+static String discoveryKey() {
+    StateLock lock;
+    String key;
+    for (auto &p : state.presets) key += p.name + "\n";
+    for (int c = 0; c < USER_CHASES; c++) key += state.userChases[c].name.length() ? "1" : "0";
+    return key;
+}
+
 static void publishDiscovery() {
     String json;
 
@@ -144,11 +154,11 @@ static void publishDiscovery() {
         doc["availability_topic"] = topic("status");
         JsonArray opts = doc["options"].to<JsonArray>();
         opts.add("–");
-        presetNames = "";
         {
             StateLock lock;
-            for (auto &p : state.presets) { opts.add(p.name); presetNames += p.name + "\n"; }
+            for (auto &p : state.presets) opts.add(p.name);
         }
+        presetNames = discoveryKey();
         addDevice(doc);
         json = "";
         serializeJson(doc, json);
@@ -274,7 +284,10 @@ static void mqttTask(void *param) {
                     mqtt.subscribe(topic("light/set").c_str());
                     mqtt.subscribe(topic("preset/set").c_str());
                     mqtt.subscribe(topic("pad/set").c_str());
-                    if (roomQueue) xQueueReset(roomQueue);   // nothing old from before the connection
+                    // Nothing old from before the connection – but a dropped snapshot must be asked for again
+                    int old;
+                    while (roomQueue && xQueueReceive(roomQueue, &old, 0) == pdTRUE)
+                        if (!(old & PAD_ROOM_RESTORE) && (old & PAD_ROOM_SNAPSHOT)) padRoomSnapLost = true;
                     publishDiscovery();
                     publishPadDiscovery();
                     publishState(true);
@@ -290,13 +303,8 @@ static void mqttTask(void *param) {
 
         mqtt.loop();
 
-        // Preset list changed → inform Home Assistant again
-        String names;
-        {
-            StateLock lock;
-            for (auto &p : state.presets) names += p.name + "\n";
-        }
-        if (names != presetNames) publishDiscovery();
+        // Preset list or chases changed → inform Home Assistant again
+        if (discoveryKey() != presetNames) publishDiscovery();
         if (state.padRev != padRevSent || !padsAnnounced) publishPadDiscovery();
 
         // Room light from a pad press (not retained: HA must not repeat it after its restart)
@@ -305,7 +313,8 @@ static void mqttTask(void *param) {
             String json = (room & PAD_ROOM_RESTORE) ? String("{\"restore\":true}")
                 : "{\"brightness\":" + String(room & 0xFF) +
                   ((room & PAD_ROOM_SNAPSHOT) ? ",\"snapshot\":true}" : "}");
-            mqtt.publish(topic("room").c_str(), json.c_str(), false);
+            bool sent = mqtt.publish(topic("room").c_str(), json.c_str(), false);
+            if (!sent && !(room & PAD_ROOM_RESTORE) && (room & PAD_ROOM_SNAPSHOT)) padRoomSnapLost = true;
         }
 
         bool refresh = now - lastRefresh > MQTT_REFRESH_MS;
