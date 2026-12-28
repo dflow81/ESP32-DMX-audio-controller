@@ -82,6 +82,7 @@
         <section class="card">
             <div class="card-head"><h2>Positionen (alle Heads)</h2></div>
             <div id="positions" class="pos-grid"></div>
+            <div id="posWarn" class="hint warn-text"></div>
             <div class="pos-save">
                 <input type="text" id="posName" maxlength="24" placeholder="Name, z. B. Bühne">
                 <button class="btn-save" onclick="savePosition()">Speichern</button>
@@ -282,6 +283,13 @@
         fetch('/api/positions').then(r => r.json()).then(list => {
             const box = document.getElementById('positions');
             box.innerHTML = "";
+            // Positions from before the lamp ids: a name that belonged to several lamps is not guessed
+            const warn = document.getElementById('posWarn');
+            warn.replaceChildren(...list.filter(p => p.ambiguous && p.ambiguous.length).map(p => {
+                const d = document.createElement('div');
+                d.textContent = `⚠ Position „${p.name}“: ${p.ambiguous.join(", ")} gehörte mehreren Lampen mit gleichem Namen – Moving Heads ausrichten und die Position neu speichern.`;
+                return d;
+            }));
             if (!list.length) {
                 box.innerHTML = "<div class='hint' style='grid-column: span 2;'>Noch keine Positionen gespeichert.</div>";
                 return;
@@ -291,7 +299,7 @@
                 item.className = "pos-item";
                 const btn = document.createElement('button');
                 btn.className = "pos-btn";
-                btn.textContent = p.name;
+                btn.textContent = (p.ambiguous && p.ambiguous.length ? "⚠ " : "") + p.name;
                 btn.dataset.noi18n = "";
                 // The name goes along: if the list changed on another device, the controller refuses
                 const q = `id=${p.id}&name=${encodeURIComponent(p.name)}`;

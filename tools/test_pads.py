@@ -949,6 +949,133 @@ def t_newer_save_beats_old_journal():
             admin_req("/api/testSaveFault?mode=off")
 
 
+# ---------------- Feste Lampen-IDs (#14) ----------------
+
+def dmx_bytes():
+    r = urllib.request.Request(BASE + "/api/dmx")
+    r.add_header("X-DMX", "1")
+    with urllib.request.urlopen(r, timeout=5) as resp:
+        return resp.read()
+
+
+def save_lamps(fixtures, types):
+    cfg = jget("/api/getConfig")
+    st, txt = req("/api/saveConfig", {"fixtures": fixtures, "fixtureTypes": types, "rev": cfg["fixRev"]})
+    assert st == 200, (st, txt)
+    time.sleep(1.5)   # Speichern + DMX-Neustart im Effekt-Task
+
+
+class RestoreLamps:
+    """Merkt sich Lampenliste und Positionen und stellt beides am Ende wieder her."""
+
+    def __enter__(self):
+        cfg = jget("/api/getConfig")
+        self.fixtures = cfg["fixtures"]
+        self.types = cfg["fixtureTypes"]
+        self.positions = [p["name"] for p in jget("/api/positions")]
+        return self
+
+    def __exit__(self, *exc):
+        for p in jget("/api/positions"):
+            if p["name"] not in self.positions:
+                req(f"/api/deletePosition?id={p['id']}&name={urllib.request.quote(p['name'])}")
+                break
+        save_lamps(self.fixtures, self.types)
+        return False
+
+
+MH_TYPE = "MH14"   # Vorlage im Controller: Pan = Kanal 1, Tilt = Kanal 2
+
+
+def t_rename_keeps_moving_head_settings():
+    """Umbenennen + Verschieben in der Liste: Grenzen und gespeicherte Position bleiben an der Lampe."""
+    with RestoreLamps() as orig:
+        assert MH_TYPE in orig.types, "Typ MH14 fehlt"
+        fx = [dict(f) for f in orig.fixtures] + [{"id": 0, "name": "T-MH", "start": 300, "type": MH_TYPE, "group": 0}]
+        save_lamps(fx, orig.types)
+        cfg = jget("/api/getConfig")
+        idx = [f["name"] for f in cfg["fixtures"]].index("T-MH")
+        new_id = cfg["fixtures"][idx]["id"]
+        assert new_id > 0 and len({f["id"] for f in cfg["fixtures"]}) == len(cfg["fixtures"]), cfg["fixtures"]
+        # Grenzen A/B setzen
+        assert req(f"/api/move?id={idx}&p=10&t=20")[0] == 200
+        assert req(f"/api/save?id={idx}&pt=A")[0] == 200
+        assert req(f"/api/move?id={idx}&p=200&t=210")[0] == 200
+        assert req(f"/api/save?id={idx}&pt=B")[0] == 200
+        assert req("/api/savePosition?name=T-Pos")[0] == 200
+        time.sleep(0.2)
+        saved_pan = dmx_bytes()[299]
+        # Umbenennen und an den Anfang schieben (gleiche id)
+        lamps = jget("/api/getConfig")["fixtures"]
+        me = [f for f in lamps if f["id"] == new_id][0]
+        me = dict(me, name="T-Spot")
+        save_lamps([me] + [f for f in lamps if f["id"] != new_id], orig.types)
+        cfg = jget("/api/getConfig")
+        assert cfg["fixtures"][0]["name"] == "T-Spot" and cfg["fixtures"][0]["id"] == new_id
+        sel = jget("/api/select?id=0")
+        assert (sel["pMin"], sel["pMax"], sel["tMin"], sel["tMax"]) == (10, 200, 20, 210), sel
+        # Position fährt die umbenannte Lampe an
+        assert req("/api/move?id=0&p=50&t=60")[0] == 200
+        pos = [p for p in jget("/api/positions") if p["name"] == "T-Pos"][0]
+        assert pos["heads"] == 1 and not pos.get("ambiguous"), pos
+        assert req(f"/api/loadPosition?id={pos['id']}&name=T-Pos")[0] == 200
+        time.sleep(0.2)
+        assert dmx_bytes()[299] == saved_pan, (dmx_bytes()[299], saved_pan)
+
+
+def t_old_positions_with_duplicate_names_are_ambiguous():
+    """Ein Backup von vor den IDs: Positionsköpfe mit eindeutigem Namen werden zugeordnet,
+    doppelte Namen gelten als mehrdeutig (nicht geraten), gelöschte Lampen fallen weg."""
+    st, txt = admin_req("/api/backup")
+    if st == 401:
+        raise Skip("Admin-Login abgelehnt – DMX_ADMIN_PASS setzen")
+    assert st == 200
+    original = txt
+    old = json.loads(txt)
+    old.pop("fxNext", None)
+    for f in old["fixtures"]:
+        f.pop("id", None)
+    base = {"pMin": 0, "pMax": 255, "tMin": 0, "tMax": 255, "auto": False, "group": 0, "extra": [0, 0, 0, 0]}
+    old["fixtures"] += [dict(base, name="MH", start=300, type=MH_TYPE), dict(base, name="MH", start=320, type=MH_TYPE),
+                        dict(base, name="Solo", start=340, type=MH_TYPE)]
+    old["positions"] = [{"name": "Alt", "heads": [{"f": "MH", "p": 1, "t": 2}, {"f": "MH", "p": 3, "t": 4},
+                                                 {"f": "Solo", "p": 77, "t": 88}, {"f": "Weg", "p": 7, "t": 8}]}]
+
+    def restore(text):
+        r = urllib.request.Request(BASE + "/api/restore", data=text.encode(), method="POST")
+        r.add_header("X-DMX", "1")
+        r.add_header("Content-Type", "application/json")   # sonst als Formular gelesen → 501
+        import base64
+        r.add_header("Authorization", "Basic " + base64.b64encode(f"admin:{ADMIN_PASS}".encode()).decode())
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            assert resp.status == 200
+        time.sleep(6)
+        wait_device()
+        req("/api/scheduleOverride?on=1")
+
+    try:
+        restore(json.dumps(old))
+        cfg = jget("/api/getConfig")
+        ids = [f["id"] for f in cfg["fixtures"]]
+        assert all(ids) and len(set(ids)) == len(ids), ids
+        pos = [p for p in jget("/api/positions") if p["name"] == "Alt"]
+        assert pos, jget("/api/positions")
+        pos = pos[0]
+        assert pos["heads"] == 3, pos            # "Weg" gibt es nicht mehr
+        assert pos["ambiguous"] == ["MH"], pos
+        solo = [f["name"] for f in cfg["fixtures"]].index("Solo")
+        mh = [i for i, f in enumerate(cfg["fixtures"]) if f["name"] == "MH"]
+        for i in mh + [solo]:
+            req(f"/api/move?id={i}&p=128&t=128")
+        assert req(f"/api/loadPosition?id={pos['id']}&name=Alt")[0] == 200
+        time.sleep(0.2)
+        d = dmx_bytes()
+        assert d[339] == 77 and d[340] == 88, (d[339], d[340])        # Solo angefahren
+        assert d[299] == 128 and d[319] == 128, (d[299], d[319])      # mehrdeutige nicht geraten
+    finally:
+        restore(original)
+
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 

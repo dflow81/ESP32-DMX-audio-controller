@@ -598,6 +598,8 @@
         [/^Energie: (\S+) \(tippen zum Ändern\)$/, (m, x) => "Energy: " + tr(x) + " (tap to change)"],
         [/^Preset "(.*)" löschen\?$/, 'Delete preset "$1"?'],
         [/^Position "(.*)" löschen\?$/, 'Delete position "$1"?'],
+        [/^⚠ Position „(.*)“: (.*) gehörte mehreren Lampen mit gleichem Namen – Moving Heads ausrichten und die Position neu speichern\.$/,
+         "⚠ Position “$1”: $2 belonged to several lamps with the same name – aim the moving heads and save the position again."],
         [/^Maximal (\d+) Presets$/, "Maximum $1 presets"],
         [/^Maximal (\d+) Positionen$/, "Maximum $1 positions"],
         [/^Eingemessen \((.*)\)$/, (m, x) => "Calibrated (" + x.replace("Stille", "silence").replace("Musik", "music") + ")"],

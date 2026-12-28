@@ -12,6 +12,7 @@
 #include "audio.h"
 #include "schedule.h"
 #include "mqtt.h"
+#include "fixture_ids.h"
 
 // Lamp list + types from /api/saveConfig: empty string = OK, otherwise the reason
 static String checkFixtureConfig(JsonDocument &doc) {
@@ -35,6 +36,8 @@ static String checkFixtureConfig(JsonDocument &doc) {
         if (t.isNull()) return "Lampe „" + name + "“: unbekannter Typ";
         int start = o["start"] | 0, ch = t["channels"] | 1;
         if (start < 1 || start + ch - 1 > 512) return "Lampe „" + name + "“: Adresse außerhalb 1–512";
+        if (!o["id"].isNull() && !(o["id"].is<int>() && (int)o["id"] >= 0 && (int)o["id"] <= 65535))
+            return "Lampe „" + name + "“: ungültige Kennung";
     }
     return "";
 }
@@ -101,6 +104,15 @@ void registerFixtureRoutes() {
             o["id"]    = i;
             o["name"]  = state.positions[i].name;
             o["heads"] = state.positions[i].heads.size();
+            // Heads from before the lamp ids whose name belonged to several lamps: not guessed,
+            // the page asks to save the position again
+            JsonArray amb = o["ambiguous"].to<JsonArray>();
+            for (auto &h : state.positions[i].heads) {
+                if (!h.ambiguous) continue;
+                bool dup = false;
+                for (JsonVariant v : amb) dup |= h.fixture == v.as<const char*>();
+                if (!dup) amb.add(h.fixture);
+            }
         }
         String json;
         serializeJson(doc, json);
@@ -123,9 +135,11 @@ void registerFixtureRoutes() {
             if (!def || def->offsetPan < 0) continue;
             int base = fx.start - 1;
             int p = base + def->offsetPan, t = base + def->offsetTilt;
-            pos.heads.push_back({fx.name,
-                                 (uint8_t)(p >= 0 && p < 512 ? state.dmx[p] : 128),
-                                 (uint8_t)(def->offsetTilt >= 0 && t < 512 ? state.dmx[t] : 128)});
+            HeadPos hp = {fx.name,
+                          (uint8_t)(p >= 0 && p < 512 ? state.dmx[p] : 128),
+                          (uint8_t)(def->offsetTilt >= 0 && t < 512 ? state.dmx[t] : 128),
+                          fx.id, false};
+            pos.heads.push_back(hp);
         }
         if (pos.heads.empty()) {
             req->send(400, "text/plain", "Keine Moving Heads angelegt");
@@ -148,7 +162,7 @@ void registerFixtureRoutes() {
         if (listChanged(req, state.positions[id].name)) return;
         for (auto &h : state.positions[id].heads) {
             for (size_t i = 0; i < state.fixtures.size(); i++) {
-                if (state.fixtures[i].name != h.fixture) continue;
+                if (!h.id || state.fixtures[i].id != h.id) continue;
                 state.fixtures[i].isAutoMoving = false;
                 setFixtureMovement(i, h.pan, h.tilt);
             }
@@ -299,6 +313,7 @@ void registerFixtureRoutes() {
         JsonArray arr = doc["fixtures"].to<JsonArray>();
         for (auto &fx : state.fixtures) {
             JsonObject o = arr.add<JsonObject>();
+            o["id"] = fx.id;   // the lamp page sends it back: settings stay with the lamp when renamed
             o["name"] = fx.name; o["start"] = fx.start; o["type"] = fx.type;
             o["group"] = fx.group;
         }
@@ -411,26 +426,45 @@ void registerFixtureRoutes() {
             return;
         }
 
-        // Remember old fixtures so MH limits & auto mode are kept
+        // MH limits, auto mode and extra channels stay with the lamp: matched by its id
+        // (pages without ids: by name, only if unique – see fixture_ids.h)
         std::vector<Fixture> oldFixtures = state.fixtures;
+        std::vector<FixtureKey> oldKeys, newKeys;
+        for (auto &fx : oldFixtures) oldKeys.push_back({fx.id, fx.name.c_str()});
+        for (JsonObject o : doc["fixtures"].as<JsonArray>())
+            newKeys.push_back({(uint16_t)(o["id"] | 0), (o["name"] | "")});
+        uint16_t nextId = state.nextFixtureId;
+        std::vector<int> match = matchFixtures(oldKeys, newKeys, nextId);
+        state.nextFixtureId = nextId;
 
         state.fixtures.clear();
+        size_t n = 0;
         for (JsonObject o : doc["fixtures"].as<JsonArray>()) {
             Fixture fx;
+            fx.id = newKeys[n].id;
             fx.name = o["name"].as<String>();
             fx.start = constrain(o["start"].as<int>(), 1, 512);
             fx.type = o["type"].as<String>();
             fx.group = constrain((int)(o["group"] | 0), 0, GROUP_COUNT);
-            for (auto &old : oldFixtures) {
-                if (old.name == fx.name) {
-                    fx.panMin = old.panMin;   fx.panMax = old.panMax;
-                    fx.tiltMin = old.tiltMin; fx.tiltMax = old.tiltMax;
-                    fx.isAutoMoving = old.isAutoMoving;
-                    memcpy(fx.extra, old.extra, sizeof(fx.extra));
-                    break;
-                }
+            if (match[n] >= 0) {
+                const Fixture &old = oldFixtures[match[n]];
+                fx.panMin = old.panMin;   fx.panMax = old.panMax;
+                fx.tiltMin = old.tiltMin; fx.tiltMax = old.tiltMax;
+                fx.isAutoMoving = old.isAutoMoving;
+                memcpy(fx.extra, old.extra, sizeof(fx.extra));
             }
             state.fixtures.push_back(fx);
+            n++;
+        }
+        // Positions: heads of deleted lamps go; the name follows a renamed lamp
+        for (auto &pos : state.positions) {
+            std::vector<HeadPos> kept;
+            for (auto &h : pos.heads) {
+                if (h.ambiguous) { kept.push_back(h); continue; }
+                for (auto &fx : state.fixtures)
+                    if (fx.id == h.id) { HeadPos k = h; k.fixture = fx.name; kept.push_back(k); break; }
+            }
+            pos.heads = kept;
         }
         state.fixtureTypes.clear();
         for (JsonPair kv : doc["fixtureTypes"].as<JsonObject>()) {

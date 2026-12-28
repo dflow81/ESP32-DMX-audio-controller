@@ -333,6 +333,9 @@ Only visible when a moving head has been added on the *Lamps* page.
   positions – **Heads offset (wave)** gives a wave instead of moving in sync.
 - **Positions:** save the current position of all heads under a name (up to 8) and recall it later
   (turns BPM auto off for those heads).
+- Corner points, positions and extra channels belong to the lamp, not to its name: renaming or
+  moving it on the Lamps page keeps them. If a position shows **⚠**, it comes from an older
+  firmware and several lamps had the same name – aim the heads and save the position again.
 - **Extra channels** of the selected head: gobo, color wheel, prism, focus.
 
 ---

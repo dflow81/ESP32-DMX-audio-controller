@@ -28,6 +28,7 @@ struct FixtureDefinition {
 #define IDENTIFY_TEST_MS 10000
 
 struct Fixture {
+    uint16_t id = 0;   // fixed id (settings and positions belong to it, not to the name)
     String name;
     int start;
     String type;
@@ -126,9 +127,10 @@ struct UserChase {
 // Synchronization of several controllers via ESP-NOW
 enum SyncRole { SYNC_OFF = 0, SYNC_MASTER = 1, SYNC_SLAVE = 2 };
 
-// Saved moving head position (pan/tilt per head, matched by name)
+// Saved moving head position (pan/tilt per head, matched by the lamp id).
+// id 0 + ambiguous: from the time before ids, the name belonged to several lamps → not guessed
 #define MAX_POSITIONS 8
-struct HeadPos { String fixture; uint8_t pan; uint8_t tilt; };
+struct HeadPos { String fixture; uint8_t pan; uint8_t tilt; uint16_t id; bool ambiguous; };
 struct MhPosition {
     String name;
     std::vector<HeadPos> heads;
@@ -227,6 +229,7 @@ struct ControllerState {
 
     // Moving head positions
     std::vector<MhPosition> positions;
+    uint16_t nextFixtureId = 1;   // ids are never handed out twice (not even after deleting)
 
     // Schedule (time via NTP from the internet)
     bool    scheduleOn = false;

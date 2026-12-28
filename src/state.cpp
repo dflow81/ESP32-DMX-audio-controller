@@ -5,6 +5,7 @@
 #include "ota.h"
 #include "wifi.h"
 #include <rom/crc.h>
+#include "fixture_ids.h"
 
 // The config is stored as JSON in NVS (not in the file system).
 // That way a file system upload (web interface) can never overwrite the settings.
@@ -566,6 +567,7 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
     JsonArray arr = doc["fixtures"].to<JsonArray>();
     for (auto &fx : state.fixtures) {
         JsonObject o = arr.add<JsonObject>();
+        o["id"]    = fx.id;
         o["name"]  = fx.name;
         o["start"] = fx.start;
         o["type"]  = fx.type;
@@ -651,6 +653,7 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
     doc["levelDimDepth"] = state.levelDimDepth;
 
     // Moving head positions
+    doc["fxNext"] = state.nextFixtureId;
     JsonArray positions = doc["positions"].to<JsonArray>();
     for (auto &pos : state.positions) {
         JsonObject o = positions.add<JsonObject>();
@@ -658,7 +661,9 @@ static void buildConfigDoc(JsonDocument &doc, bool includeWifi) {
         JsonArray heads = o["heads"].to<JsonArray>();
         for (auto &h : pos.heads) {
             JsonObject ho = heads.add<JsonObject>();
-            ho["f"] = h.fixture; ho["p"] = h.pan; ho["t"] = h.tilt;
+            ho["f"] = h.fixture; ho["p"] = h.pan; ho["t"] = h.tilt;   // "f" also for older firmware
+            ho["id"] = h.id;
+            if (h.ambiguous) ho["amb"] = true;
         }
     }
 
@@ -936,6 +941,7 @@ void loadConfig() {
     JsonArray arr = doc["fixtures"].as<JsonArray>();
     for (JsonObject o : arr) {
         Fixture fx;
+        fx.id    = o["id"] | 0;
         fx.name  = o["name"]  | "Fixture";
         fx.start = constrain((int)(o["start"] | 1), 1, 512);
         fx.type  = o["type"]  | "PAR7";
@@ -949,6 +955,16 @@ void loadConfig() {
         for (int e = 0; e < EXTRA_COUNT && e < (int)ex.size(); e++) fx.extra[e] = ex[e] | 0;
         state.fixtures.push_back(fx);
     }
+
+    // Fixed lamp ids. Configs from before have none ("fxNext" missing): they get ids
+    // in list order, positions are migrated by name below (only unique names)
+    bool idsMigrated = !doc["fxNext"].is<unsigned int>();
+    std::vector<FixtureKey> keys;
+    for (auto &fx : state.fixtures) keys.push_back({fx.id, fx.name.c_str()});
+    uint16_t nextId = (uint16_t)(doc["fxNext"] | 1);
+    assignFixtureIds(keys, nextId);
+    for (size_t i = 0; i < keys.size(); i++) state.fixtures[i].id = keys[i].id;
+    state.nextFixtureId = nextId;
 
     // Load fixture types
     JsonObject types = doc["fixtureTypes"].as<JsonObject>();
@@ -1030,7 +1046,16 @@ void loadConfig() {
         MhPosition pos;
         pos.name = o["name"] | "Position";
         for (JsonObject h : o["heads"].as<JsonArray>()) {
-            pos.heads.push_back({h["f"] | "", (uint8_t)(h["p"] | 128), (uint8_t)(h["t"] | 128)});
+            HeadPos hp = {h["f"] | "", (uint8_t)(h["p"] | 128), (uint8_t)(h["t"] | 128),
+                          (uint16_t)(h["id"] | 0), h["amb"] | false};
+            if (idsMigrated) {
+                // Before ids: the head belonged to the lamp with that name – only if it is unique
+                HeadMatch m = matchHeadByName(keys, hp.fixture.c_str(), hp.id);
+                if (m == HEAD_MISSING) continue;          // lamp no longer there (did nothing before either)
+                hp.ambiguous = m == HEAD_AMBIGUOUS;
+                if (hp.ambiguous) Serial.printf("Position „%s“: Lampe „%s“ mehrdeutig\n", pos.name.c_str(), hp.fixture.c_str());
+            }
+            pos.heads.push_back(hp);
         }
         state.positions.push_back(pos);
     }
@@ -1141,8 +1166,10 @@ void loadConfig() {
         } else {
             Serial.println("Fehler: config.json konnte nicht ins NVS übernommen werden – bleibt erhalten");
         }
-    } else if (fromJournal) {
-        // Finish the interrupted save; if it fails again, the journal stays
+    } else if (fromJournal || idsMigrated) {
+        // Finish the interrupted save (if it fails again, the journal stays) or
+        // store the new lamp ids right away
+        if (idsMigrated) Serial.println("Lampen-IDs vergeben");
         saveConfig();
     } else {
         Serial.println("Config geladen");

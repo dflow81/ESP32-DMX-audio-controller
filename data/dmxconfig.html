@@ -684,7 +684,8 @@ async function loadConfig() {
         const res = await fetch("/api/getConfig");
         config = await res.json();
         syncRev(config);
-        config.fixtures = (config.fixtures || []).map(f => ({ name: f.name, start: f.start, type: f.type, group: f.group || 0 }));
+        // id: fixed lamp id – goes back unchanged, so settings stay with the lamp when renamed
+        config.fixtures = (config.fixtures || []).map(f => ({ id: f.id || 0, name: f.name, start: f.start, type: f.type, group: f.group || 0 }));
         config.fixtureTypes = config.fixtureTypes || {};
         savedSnapshot = snapshot();
         const fog = config.fog || {};

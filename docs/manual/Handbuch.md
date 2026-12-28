@@ -338,6 +338,10 @@ Nur sichtbar, wenn auf der Seite *Lampen* ein Moving Head angelegt ist.
   oder zufällige Positionen – **Heads versetzt** ergibt eine Welle statt gleichlaufender Bewegung.
 - **Positionen:** aktuelle Stellung aller Heads unter einem Namen speichern (bis zu 8) und später
   anfahren (schaltet BPM Auto für diese Heads aus).
+- Eckpunkte, Positionen und Zusatzkanäle gehören zur Lampe, nicht zu ihrem Namen: Umbenennen oder
+  Verschieben auf der Lampen‑Seite behält sie. Steht bei einer Position **⚠**, stammt sie von einer
+  älteren Firmware, und mehrere Lampen hatten denselben Namen – dann die Heads ausrichten und die
+  Position neu speichern.
 - **Zusatzkanäle** des gewählten Heads: Gobo, Farbrad, Prisma, Fokus.
 
 ---
