@@ -2,7 +2,8 @@
 """Gerätetests für die Tasten-Seite (laufen gegen den echten Controller).
 
 Aufruf:  python3 tools/test_pads.py [testname ...]     (ohne Namen: alle)
-Umgebung: DMX_HOST (Standard 192.168.178.163)
+Umgebung: DMX_HOST (Standard 192.168.178.163),
+          DMX_ADMIN_PASS (Update-Passwort, Standard Werkseinstellung; für die Speicher-Tests)
 
 Jeder Test stellt danach die vorherige Belegung wieder her. Die Belegung vor dem ersten Test
 steht außerdem in tools/.pads_before_test.json: Bricht ein Lauf ab (Controller ohne Strom,
@@ -20,6 +21,7 @@ import urllib.request
 
 HOST = os.environ.get("DMX_HOST", "192.168.178.163")
 BASE = "http://" + HOST
+ADMIN_PASS = os.environ.get("DMX_ADMIN_PASS", "dmxupdate")
 
 
 class Skip(Exception):
@@ -851,6 +853,100 @@ def t_settings_password_get_rejected():
         assert jget("/api/getConfig")["displayOffMin"] == other, "POST-Formular nicht übernommen"
     finally:
         assert req(f"/api/settings?displayOffMin={off}")[0] == 200
+
+
+# ---------------- Speichern als ein Schritt (#7) ----------------
+
+def admin_req(path):
+    import base64
+    r = urllib.request.Request(BASE + path)
+    r.add_header("X-DMX", "1")
+    r.add_header("Authorization", "Basic " + base64.b64encode(f"admin:{ADMIN_PASS}".encode()).decode())
+    try:
+        with urllib.request.urlopen(r, timeout=8) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def unique_pad():
+    """Eine Taste, die sicher noch nicht so gespeichert ist (sonst ändert sich nur ein Eintrag)."""
+    p = dict(PARTY)
+    p["name"] = "J" + str(int(time.time()) % 100000)
+    return p
+
+
+def broken_save_then_restart(mode):
+    """Ein Speichervorgang mit Grundeinstellung (Master) und Tasten bricht nach dem ersten
+    Eintrag ab. Nach dem Neustart muss der Controller einen ganzen Stand haben, keinen gemischten."""
+    with Restore():
+        try:
+            time.sleep(7)   # ein noch ausstehendes Autosave (z. B. vom vorigen Test) erst durchlaufen lassen
+            old = status()["master"]
+            new = 77 if old != 77 else 78
+            st, txt = admin_req(f"/api/testSaveFault?mode={mode}&key=config")
+            if st == 401:
+                raise Skip("Admin-Login abgelehnt – DMX_ADMIN_PASS setzen")
+            assert st == 200, (st, txt)
+            assert req(f"/api/setMaster?value={new}")[0] == 200
+            pad = unique_pad()
+            with_pads({0: pad})
+            time.sleep(9)   # Autosave (5 s Ruhe) läuft in den Fehler
+            if mode == "fail":
+                assert status()["saveError"] is True, "Schreibfehler wird nicht gemeldet"
+                restart_device()
+            time.sleep(3)
+            wait_device()
+            req("/api/scheduleOverride?on=1")
+            st = status()
+            got_pad = pads()["pads"][0]
+            assert (st["master"] == new) == (got_pad == pad), \
+                f"gemischter Stand: master {st['master']} (neu {new}), Taste 1 neu: {got_pad == pad}"
+            assert st["master"] == new and got_pad == pad, "vollständiger neuer Stand nicht wiederhergestellt"
+            assert st["saveError"] is False
+        finally:
+            admin_req("/api/testSaveFault?mode=off")
+
+
+def t_save_error_then_restart_consistent():
+    broken_save_then_restart("fail")
+
+
+def t_power_cut_during_save_consistent():
+    broken_save_then_restart("reboot")
+
+
+def t_newer_save_beats_old_journal():
+    """Nach einem gescheiterten Speichern klappt es wieder; eine spätere Einzeländerung
+    (nur Master) muss nach dem Neustart gelten – nicht der Stand aus dem alten Journal."""
+    with Restore():
+        try:
+            time.sleep(7)
+            old = status()["master"]
+            a, b = (77, 66) if old not in (77, 66) else (55, 44)
+            st, _ = admin_req("/api/testSaveFault?mode=fail&key=config")
+            if st == 401:
+                raise Skip("Admin-Login abgelehnt – DMX_ADMIN_PASS setzen")
+            req(f"/api/setMaster?value={a}")
+            pad = unique_pad()
+            with_pads({0: pad})
+            time.sleep(9)
+            assert status()["saveError"] is True
+            assert admin_req("/api/testSaveFault?mode=off")[0] == 200
+            t0 = time.time()
+            while status()["saveError"] and time.time() - t0 < 30:   # Wiederholung nach 10 s
+                time.sleep(1)
+            assert status()["saveError"] is False, "Wiederholung speichert nicht"
+            req(f"/api/setMaster?value={b}")
+            time.sleep(8)
+            restart_device()
+            time.sleep(3)
+            wait_device()
+            req("/api/scheduleOverride?on=1")
+            assert status()["master"] == b, f"master {status()['master']}, erwartet {b} (altes Journal gewann?)"
+            assert pads()["pads"][0] == pad
+        finally:
+            admin_req("/api/testSaveFault?mode=off")
 
 
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}

@@ -515,4 +515,4 @@ update login.
 | **Room light does not react** | Footer of the Pads page: "MQTT connected"? In Home Assistant use *MQTT → Listen to a topic* on `dmxcontroller/room` and check the automation. |
 | **Forgot the password** | Hold a tap button while powering on (factory setting GPIO 14, → [emergency reset](#emergency-reset-forgotten-password)). |
 | **After changing pins: no sound, no DMX or display dark** | Compare the layout under *System → Connections (pins)* with the wiring, or **Reset pins to factory**. The web interface stays reachable even with wrong pins. |
-| **Notice "saving failed"** | The controller retries automatically. If it stays, download a backup. |
+| **Notice "saving failed"** | The controller retries automatically. If it stays, download a backup. A restart or power cut in the middle of saving does not leave a half-saved state either: at the next start the controller loads the last complete state and finishes saving it. |

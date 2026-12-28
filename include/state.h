@@ -423,6 +423,8 @@ void serializeConfig(ConfigBlobs &out);       // caller holds the StateLock
 bool writeConfigBlobs(const ConfigBlobs &b);  // without StateLock; only changed entries
 bool saveConfig();                            // caller holds the StateLock; both steps
 void blockConfigWrites();                     // before a restart (never released)
+void stopConfigJournal();                     // before the file system is unmounted for an update
+bool setSaveFault(int mode, const String &key); // device tests: 0 off, 1 writing key fails, 2 restart there
 void saveDefaultConfig();
 void loadConfig();
 void markConfigDirty();

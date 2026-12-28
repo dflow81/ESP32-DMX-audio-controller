@@ -18,7 +18,10 @@
 void otaBeginUpdate(bool fs) {
     StateLock lock;           // waits if the effect task is currently saving
     state.otaActive = true;   // no more auto-save from now on
-    if (fs) LittleFS.end();   // unmount the file system before it is overwritten
+    if (fs) {
+        stopConfigJournal();  // a running save finishes its journal first
+        LittleFS.end();       // unmount the file system before it is overwritten
+    }
     Serial.printf("OTA: Update gestartet (%s)\n", fs ? "Dateisystem" : "Firmware");
 }
 

@@ -280,6 +280,21 @@ void registerSystemRoutes() {
         req->send(res);
     });
 
+    // API (device tests only, admin login): simulate a broken save.
+    // mode=fail&key=config → writing that entry fails until off/restart;
+    // mode=reboot&key=config → the ESP restarts right before writing it (like a power cut); mode=off
+    server.on("/api/testSaveFault", HTTP_GET, [](AsyncWebServerRequest *req){
+        if (!adminAuthorized(req)) return;
+        String m = req->hasParam("mode") ? req->getParam("mode")->value() : "";
+        String key = req->hasParam("key") ? req->getParam("key")->value() : "";
+        int mode = m == "fail" ? 1 : m == "reboot" ? 2 : m == "off" ? 0 : -1;
+        if (mode < 0 || !setSaveFault(mode, key)) {
+            req->send(400, "text/plain", "mode=fail|reboot|off, key=config|presets|cues|chases|wifi|pads");
+            return;
+        }
+        req->send(200, "text/plain", "OK");
+    });
+
     // API: download backup (without Wi-Fi password; login as for /update)
     server.on("/api/backup", HTTP_GET, [](AsyncWebServerRequest *req){
         if (!adminAuthorized(req)) return;

@@ -329,9 +329,77 @@ static uint32_t lastSerial = 0;    // counter of serializeConfig() (under StateL
 static uint32_t lastWritten = 0;   // counter of the newest written state (under nvsMutex)
 static SemaphoreHandle_t nvsMutex = nullptr;
 
+// Test hook (device tests, admin only): writing the entry "key" fails (mode 1, until
+// switched off or restarted) or the ESP restarts right there (mode 2 = power cut)
+static volatile int saveFaultMode = 0;
+static volatile int saveFaultBlob = -1;
+bool setSaveFault(int mode, const String &key) {
+    int idx = -1;
+    for (int i = 0; i < CONFIG_BLOB_COUNT; i++) if (key == BLOB_KEYS[i]) idx = i;
+    if (mode && idx < 0) return false;
+    saveFaultBlob = idx;
+    saveFaultMode = mode;
+    return true;
+}
+
 static uint32_t blobCrc(const String &s) {
     uint32_t c = crc32_le(0, (const uint8_t *)s.c_str(), s.length());
     return c ? c : 1;
+}
+
+// ----------------------------------------------------
+// Journal: one save = one step
+// ----------------------------------------------------
+// The six NVS entries are written one after the other. If that breaks off in between
+// (write error, power cut, restart), the NVS would hold a mix of old and new.
+// So the complete new state goes into a file first (written as .tmp, then renamed:
+// the file is either whole or not there), then the NVS entries, then the generation
+// "gen" in the NVS. At startup, a journal newer than "gen" means: the last save did not
+// finish → its state is loaded and written again. Two NVS copies don't fit (20 KB).
+// A file system update overwrites the journal – it is only needed for a moment.
+// Only needed when two or more entries change: a single NVS entry is replaced as a whole.
+// (The journal costs ~0.3 s; most auto-saves only change "config".)
+#define JOURNAL_FILE "/cfg.pending"
+#define JOURNAL_TMP  "/cfg.tmp"
+#define NVS_GEN_KEY  "gen"
+static uint32_t committedGen = 0;     // generation of the complete state in the NVS (under nvsMutex)
+static bool journalFsOk = true;       // false once the file system is unmounted for an update
+static bool journalPending = false;   // a journal newer than the NVS exists (save failed)
+
+static bool writeJournal(const ConfigBlobs &b, uint32_t gen) {
+    if (!journalFsOk) return false;
+    File f = LittleFS.open(JOURNAL_TMP, "w");
+    if (!f) return false;
+    bool ok = f.printf("{\"gen\":%u,\"p\":[", (unsigned)gen) > 0;
+    for (int i = 0; i < CONFIG_BLOB_COUNT && ok; i++) {
+        const String &part = b.part[i];
+        if (i) ok = f.print(',') == 1;
+        if (part.isEmpty()) ok = ok && f.print("null") == 4;
+        else ok = ok && f.write((const uint8_t *)part.c_str(), part.length()) == part.length();
+    }
+    ok = ok && f.print("]}") == 2;
+    f.close();
+    if (ok && !LittleFS.rename(JOURNAL_TMP, JOURNAL_FILE)) {
+        // Rename does not replace on this file system: the newer state stays in .tmp
+        // until the rename worked (startup reads both)
+        LittleFS.remove(JOURNAL_FILE);
+        ok = LittleFS.rename(JOURNAL_TMP, JOURNAL_FILE);
+        if (!ok) return LittleFS.exists(JOURNAL_TMP);
+    }
+    if (!ok) LittleFS.remove(JOURNAL_TMP);
+    return ok;
+}
+
+static void removeJournal() {
+    if (!journalFsOk) return;
+    LittleFS.remove(JOURNAL_FILE);
+    LittleFS.remove(JOURNAL_TMP);
+}
+
+void stopConfigJournal() {
+    if (nvsMutex) xSemaphoreTake(nvsMutex, portMAX_DELAY);
+    journalFsOk = false;
+    if (nvsMutex) xSemaphoreGive(nvsMutex);
 }
 
 // Splits a complete config doc into the NVS entries
@@ -369,6 +437,7 @@ bool writeConfigBlobs(const ConfigBlobs &b) {
         xSemaphoreGive(nvsMutex);
         return true;
     }
+    unsigned long t0 = millis();
     Preferences prefs;
     if (!prefs.begin(NVS_NAMESPACE, false)) {
         xSemaphoreGive(nvsMutex);
@@ -377,13 +446,36 @@ bool writeConfigBlobs(const ConfigBlobs &b) {
     }
     bool ok = true;
     int written = 0;
-    // "config" last: if the flash fails in between, the old config still matches
+    int changedCount = 0;
+    for (int i = 0; i < CONFIG_BLOB_COUNT; i++) changedCount += blobCrc(b.part[i]) != storedCrc[i];
+    // While an older journal is pending, every save needs a newer one – otherwise the
+    // startup would bring back the older state
+    bool needJournal = changedCount >= 2 || (changedCount && journalPending);
+    uint32_t gen = committedGen + 1;
+    bool journaled = needJournal && writeJournal(b, gen);
+    unsigned long tJournal = millis() - t0;
+    if (needJournal && !journaled) {
+        Serial.println("Warnung: Journal nicht geschrieben – Speichern ohne Absicherung");
+        removeJournal();   // an older journal must not win over this newer state
+        journalPending = false;
+    }
+    // "config" last: without a journal, the old config then still matches if it breaks off
     static const int order[CONFIG_BLOB_COUNT] = {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_WIFI, BLOB_PADS, BLOB_CONFIG};
     for (int i : order) {
         const String &s = b.part[i];
         uint32_t crc = blobCrc(s);
         if (crc == storedCrc[i]) continue;
-        size_t n = prefs.putBytes(BLOB_KEYS[i], s.c_str(), s.length());
+        size_t n;
+        if (saveFaultMode && i == saveFaultBlob) {
+            if (saveFaultMode == 2) {
+                Serial.println("Test: Neustart mitten im Speichern");
+                Serial.flush();
+                esp_restart();
+            }
+            n = 0;   // simulated write error
+        } else {
+            n = prefs.putBytes(BLOB_KEYS[i], s.c_str(), s.length());
+        }
         if (n != s.length()) {
             Serial.printf("Fehler: '%s' konnte nicht gespeichert werden (%u Bytes)\n", BLOB_KEYS[i], (unsigned)s.length());
             storedCrc[i] = 0;   // State in the NVS unknown → write again next time
@@ -393,12 +485,25 @@ bool writeConfigBlobs(const ConfigBlobs &b) {
             written++;
         }
     }
+    if (ok && journaled) {
+        // Only now is the new state complete in the NVS; if "gen" fails, the journal
+        // stays and startup writes the same state once more – harmless
+        if (prefs.putUInt(NVS_GEN_KEY, gen) == sizeof(uint32_t)) {
+            removeJournal();
+            journalPending = false;
+        } else {
+            Serial.println("Warnung: Generation nicht gespeichert");
+        }
+        committedGen = gen;
+    } else if (!ok && journaled) {
+        journalPending = true;   // the journal holds this state until a save succeeds
+    }
     size_t freeEntries = prefs.freeEntries();
     prefs.end();
     if (ok) lastWritten = b.serial;
     xSemaphoreGive(nvsMutex);
-    if (ok) Serial.printf("Config gespeichert (%d Einträge neu geschrieben, NVS frei: %u Einträge)\n",
-                          written, (unsigned)freeEntries);
+    if (ok) Serial.printf("Config gespeichert (%d Einträge neu geschrieben, %lu ms, davon Journal %lu ms, NVS frei: %u Einträge)\n",
+                          written, millis() - t0, tJournal, (unsigned)freeEntries);
     state.saveError = !ok;
     return ok;
 }
@@ -710,6 +815,7 @@ static ConfigRead readConfigFromNVS(JsonDocument &doc) {
     Preferences prefs;
     if (!prefs.begin(NVS_NAMESPACE, true)) return CONFIG_NONE; // Namespace does not exist yet
 
+    committedGen = prefs.getUInt(NVS_GEN_KEY, 0);
     ConfigRead result = CONFIG_NONE;
     if (prefs.getBytesLength(NVS_CONFIG_KEY) > 0)
         result = readBlob(prefs, BLOB_CONFIG, doc) ? CONFIG_OK : CONFIG_DAMAGED;
@@ -733,6 +839,53 @@ static ConfigRead readConfigFromNVS(JsonDocument &doc) {
     }
     prefs.end();
     return result;
+}
+
+// Journal of a save that did not finish (see writeJournal): of .pending and .tmp the
+// valid one with the highest generation, if it is newer than the NVS. Fills doc like
+// readConfigFromNVS.
+static bool readJournalFile(const char *path, JsonDocument &out, uint32_t &gen) {
+    if (!LittleFS.exists(path)) return false;
+    File f = LittleFS.open(path, "r");
+    if (!f) return false;
+    DeserializationError err = deserializeJson(out, f);
+    f.close();
+    JsonArray p = out["p"];
+    if (err || !out["gen"].is<uint32_t>() || p.size() != CONFIG_BLOB_COUNT || !p[(size_t)BLOB_CONFIG].is<JsonObject>() ||
+        !p[(size_t)BLOB_CONFIG]["fixtures"].is<JsonArray>()) {
+        Serial.printf("Journal %s unbrauchbar → ignoriert\n", path);
+        // A half-written .tmp is normal (power cut while writing the journal, NVS untouched);
+        // a damaged finished journal means the NVS may hold a mix
+        if (strcmp(path, JOURNAL_FILE) == 0) state.loadWarning = true;
+        return false;
+    }
+    gen = out["gen"];
+    return (int32_t)(gen - committedGen) > 0;
+}
+
+static bool readJournal(JsonDocument &doc) {
+    JsonDocument a, b;
+    uint32_t genA = 0, genB = 0;
+    bool okA = readJournalFile(JOURNAL_FILE, a, genA);
+    bool okB = readJournalFile(JOURNAL_TMP, b, genB);
+    if (!okA && !okB) {
+        removeJournal();   // none, damaged or already in the NVS
+        return false;
+    }
+    JsonDocument &j = (okB && (!okA || (int32_t)(genB - genA) > 0)) ? b : a;
+    JsonArray p = j["p"];
+    doc.clear();
+    doc.set(p[(size_t)BLOB_CONFIG]);
+    for (int idx : {BLOB_PRESETS, BLOB_CUES, BLOB_CHASES, BLOB_PADS})
+        if (!p[(size_t)idx].isNull()) doc[BLOB_KEYS[idx]] = p[(size_t)idx];
+    if (!doc["wifi_ssid"].is<const char*>()) {
+        doc["wifi_ssid"] = p[(size_t)BLOB_WIFI]["ssid"] | "";
+        doc["wifi_pass"] = p[(size_t)BLOB_WIFI]["pass"] | "";
+    }
+    memset(storedCrc, 0, sizeof(storedCrc));   // NVS content unknown → write everything again
+    journalPending = true;
+    Serial.printf("Letztes Speichern war unvollständig → Stand %u aus dem Journal\n", (unsigned)j["gen"].as<uint32_t>());
+    return true;
 }
 
 // One-time migration of the old /config.json from LittleFS
@@ -761,6 +914,8 @@ void loadConfig() {
     JsonDocument doc;
     bool migrated = false;
     ConfigRead read = readConfigFromNVS(doc);
+    bool fromJournal = readJournal(doc);
+    if (fromJournal) read = CONFIG_OK;
     if (read == CONFIG_NONE) {
         migrated = readLegacyConfig(doc);
         if (!migrated) {
@@ -986,6 +1141,9 @@ void loadConfig() {
         } else {
             Serial.println("Fehler: config.json konnte nicht ins NVS übernommen werden – bleibt erhalten");
         }
+    } else if (fromJournal) {
+        // Finish the interrupted save; if it fails again, the journal stays
+        saveConfig();
     } else {
         Serial.println("Config geladen");
     }

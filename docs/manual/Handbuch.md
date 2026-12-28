@@ -523,4 +523,4 @@ machen). Solange du das Passwort noch weißt bzw. der Passwortschutz aus ist, ko
 | **Raumlicht reagiert nicht** | Fußzeile der Tasten‑Seite: „MQTT verbunden“? In Home Assistant unter *MQTT → Auf Topic hören* `dmxcontroller/room` beobachten und die Automation prüfen. |
 | **Passwort vergessen** | Beim Einschalten einen Tap‑Taster halten (ab Werk GPIO 14, → [Notausgang](#notausgang-passwort-vergessen)). |
 | **Nach Pin‑Änderung: kein Ton, kein DMX oder Display dunkel** | Belegung unter *System → Anschlüsse (Pins)* mit der Verdrahtung vergleichen oder **Pins auf Werkseinstellung**. Die Web‑Oberfläche bleibt auch bei falschen Pins erreichbar. |
-| **Hinweis „Speichern fehlgeschlagen“** | Der Controller versucht es automatisch erneut. Bleibt der Hinweis, ein Backup herunterladen. |
+| **Hinweis „Speichern fehlgeschlagen“** | Der Controller versucht es automatisch erneut. Bleibt der Hinweis, ein Backup herunterladen. Auch ein Neustart oder Stromausfall mitten im Speichern hinterlässt keinen halben Stand: Beim nächsten Start lädt der Controller den letzten vollständigen Stand und speichert ihn fertig. |
