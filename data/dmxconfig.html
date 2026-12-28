@@ -707,9 +707,15 @@ async function saveConfig() {
         }
         return;
     }
-    if (!res || !res.ok) return toast("Fehler beim Speichern.", true);
-    toast("Gespeichert und übernommen");
+    if (!res) return toast("Keine Verbindung zum Controller.", true);
+    if (!res.ok) return toast((await res.text()) || "Fehler beim Speichern.", true);
+    toast("Übernommen – wird gespeichert …");
     await loadConfig();
+    // The flash write runs a moment later in the controller: only then is it really saved
+    await new Promise(r => setTimeout(r, 1500));
+    const st = await fetch("/api/status").then(r => r.json()).catch(() => null);
+    if (st && st.saveError) toast("Speichern im Controller fehlgeschlagen – wird automatisch erneut versucht.", true);
+    else if (st) toast("Gespeichert");
 }
 
 function discardChanges() {

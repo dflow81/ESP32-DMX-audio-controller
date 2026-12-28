@@ -57,7 +57,8 @@
         "Konfiguration konnte nicht geladen werden": "Could not load the configuration",
         "Es gibt Fehler in der Adressbelegung (rot markiert). Trotzdem speichern?":
             "There are errors in the address map (marked red). Save anyway?",
-        "Gespeichert und übernommen": "Saved and applied",
+        "Gespeichert und übernommen": "Saved and applied", "Übernommen – wird gespeichert …": "Applied – saving …",
+        "Speichern im Controller fehlgeschlagen – wird automatisch erneut versucht.": "Saving in the controller failed – it will be retried automatically.",
         "Alle ungespeicherten Änderungen verwerfen?": "Discard all unsaved changes?",
 
         // --- System page ---

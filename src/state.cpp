@@ -979,10 +979,13 @@ void loadConfig() {
     updateDMXChannelCount();
 
     if (migrated) {
-        // From now on only NVS; the old file is no longer needed
-        saveConfig();
-        LittleFS.remove(LEGACY_CONFIG);
-        Serial.println("Config aus config.json ins NVS übernommen");
+        // From now on only NVS – the old file goes only once its content is safely there
+        if (saveConfig()) {
+            LittleFS.remove(LEGACY_CONFIG);
+            Serial.println("Config aus config.json ins NVS übernommen");
+        } else {
+            Serial.println("Fehler: config.json konnte nicht ins NVS übernommen werden – bleibt erhalten");
+        }
     } else {
         Serial.println("Config geladen");
     }

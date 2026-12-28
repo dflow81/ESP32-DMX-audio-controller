@@ -13,6 +13,32 @@
 #include "schedule.h"
 #include "mqtt.h"
 
+// Lamp list + types from /api/saveConfig: empty string = OK, otherwise the reason
+static String checkFixtureConfig(JsonDocument &doc) {
+    if (!doc["fixtures"].is<JsonArray>() || !doc["fixtureTypes"].is<JsonObject>())
+        return "Lampenliste oder Lampentypen fehlen";
+    static const char *const OFFSETS[] = {"offsetDimmer", "offsetR", "offsetG", "offsetB", "offsetW",
+                                          "offsetPan", "offsetTilt"};
+    JsonObject types = doc["fixtureTypes"].as<JsonObject>();
+    for (JsonPair kv : types) {
+        JsonObject t = kv.value().as<JsonObject>();
+        int ch = t["channels"] | 0;
+        if (ch < 1 || ch > 512) return String("Typ „") + kv.key().c_str() + "“: ungültige Kanalzahl";
+        auto offOk = [&](const char *k) { int o = t[k] | -1; return o >= -1 && o < ch; };
+        for (const char *k : OFFSETS) if (!offOk(k)) return String("Typ „") + kv.key().c_str() + "“: Kanal außerhalb der Lampe";
+        for (int e = 0; e < EXTRA_COUNT; e++)
+            if (!offOk(EXTRA_OFFSET_KEYS[e])) return String("Typ „") + kv.key().c_str() + "“: Kanal außerhalb der Lampe";
+    }
+    for (JsonObject o : doc["fixtures"].as<JsonArray>()) {
+        String name = o["name"] | "";
+        JsonObject t = types[o["type"] | ""];
+        if (t.isNull()) return "Lampe „" + name + "“: unbekannter Typ";
+        int start = o["start"] | 0, ch = t["channels"] | 1;
+        if (start < 1 || start + ch - 1 > 512) return "Lampe „" + name + "“: Adresse außerhalb 1–512";
+    }
+    return "";
+}
+
 void registerFixtureRoutes() {
     // API: set an extra channel (gobo, color wheel, prism, focus) of a fixture
     server.on("/api/setExtra", HTTP_GET, [](AsyncWebServerRequest *req){
@@ -367,6 +393,14 @@ void registerFixtureRoutes() {
         JsonDocument doc;
         if (deserializeJson(doc, body, total)) {
             req->send(400, "text/plain", "JSON Error");
+            return;
+        }
+
+        // Check everything before touching the state: a missing list would empty the
+        // lamps, a channel offset outside the type would write into foreign lamps
+        String bad = checkFixtureConfig(doc);
+        if (bad.length()) {
+            req->send(400, "text/plain", bad);
             return;
         }
 
