@@ -3,6 +3,7 @@
 //   g++ -std=gnu++11 -O2 -Wall -Iinclude -Itools tools/beat_test.cpp tools/beat_synth.cpp
 //       tools/host_fft.cpp src/beat.cpp src/btrack.cpp -o beat_test && ./beat_test [name …]
 #include <math.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "fft_mag.h"
 #include "beat.h"
 #include "beat_synth.h"
+#include "audio_load.h"
 
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { printf("  FAIL %s:%d  %s  ", __FILE__, __LINE__, #c); \
@@ -33,6 +35,19 @@ static void fft_sine() {
     CHECK(mag[9] < expect * 0.5 && mag[11] < expect * 0.5, "neighbours %.0f %.0f", mag[9], mag[11]);
     CHECK(mag[100] < expect * 0.01, "bin100=%.0f", mag[100]);
     CHECK(mag[0] < expect * 0.01, "dc=%.0f", mag[0]);
+}
+
+// ---------------- /api/load: audio share of one analysis step ----------------
+// One step = FFT_HOP samples (not the 1024-sample window): 512 / 44100 Hz = 11.61 ms
+static void audio_load() {
+    CHECK(audioStepUs(44100.0f) == 11610, "step %u us", (unsigned)audioStepUs(44100.0f));
+    CHECK(audioStepUs(48000.0f) == 10667, "step 48k %u us", (unsigned)audioStepUs(48000.0f));
+    CHECK(audioStepUs(0) == 0, "no rate");
+    CHECK(audioLoadPercent(3647, audioStepUs(44100.0f)) == 31, "3647 us → %d %%", audioLoadPercent(3647, audioStepUs(44100.0f)));
+    CHECK(audioLoadPercent(11610, 11610) == 100, "full step");
+    CHECK(audioLoadPercent(5000, 0) == 0, "no step → 0");
+    printf("  step %u us at 44.1 kHz, 3647 us = %d %%\n", (unsigned)audioStepUs(44100.0f),
+           audioLoadPercent(3647, audioStepUs(44100.0f)));
 }
 
 // ---------------- analysis like on the device ----------------
@@ -107,7 +122,7 @@ struct Match { int hit = 0, miss = 0, extra = 0; double meanErr = 0;
                double precision() const { return hit + extra ? (double)hit / (hit + extra) : 1; } };
 
 static Match match(const std::vector<Ev> &ev, const std::vector<double> &truth, double shift,
-                   double tol, double fromMs, double toMs = 1e12) {
+                   double tol, double fromMs, double toMs = 1e12, std::vector<double> *absErr = nullptr) {
     Match m;
     std::vector<bool> used(truth.size(), false);
     double errSum = 0;
@@ -117,7 +132,10 @@ static Match match(const std::vector<Ev> &ev, const std::vector<double> &truth, 
         int best = -1; double bd = tol;
         for (size_t i = 0; i < truth.size(); i++)
             if (!used[i] && fabs(truth[i] - t) <= bd) { bd = fabs(truth[i] - t); best = (int)i; }
-        if (best >= 0) { used[best] = true; m.hit++; errSum += t - truth[best]; }
+        if (best >= 0) {
+            used[best] = true; m.hit++; errSum += t - truth[best];
+            if (absErr) absErr->push_back(fabs(t - truth[best]));
+        }
         else m.extra++;
     }
     for (size_t i = 0; i < truth.size(); i++)
@@ -154,6 +172,69 @@ static Match beatMatch(const Signal &sig, const Run &r, double fromMs = -1) {
 }
 
 static float bpmAtEnd(const Run &r) { return r.steps.empty() ? 0 : r.steps.back().bpm; }
+
+// ---------------- timing figures (report only – the pass limits stay those of the tests) ----------------
+// Phase: an output beat is meant for beatMs + BEAT_LEAD_MS (it is sent that much early),
+// so it is compared there with the reference beat, within ±50 ms like everywhere here.
+#define LOCK_BEATS 8   // "settled": this many reference beats in a row hit
+
+static double percentile(std::vector<double> v, double p) {   // nearest rank
+    if (v.empty()) return NAN;
+    std::sort(v.begin(), v.end());
+    size_t k = (size_t)ceil(p * v.size());
+    return v[k ? k - 1 : 0];
+}
+
+// Time from startMs until the clock hits LOCK_BEATS reference beats in a row (measured to
+// the first beat of that run); −1 = never
+static double settleMs(const Signal &sig, const Run &r, double startMs, double toMs = 1e12) {
+    const std::vector<double> &tr = sig.truth.beatsMs;
+    int run = 0;
+    for (size_t i = 0; i < tr.size(); i++) {
+        if (tr[i] < startMs || tr[i] > toMs) continue;
+        bool hit = false;
+        for (auto &e : r.beats) if (fabs(e.ms + BEAT_LEAD_MS - tr[i]) <= 50) { hit = true; break; }
+        run = hit ? run + 1 : 0;
+        if (run == LOCK_BEATS) return tr[i - (LOCK_BEATS - 1)] - startMs;
+    }
+    return -1;
+}
+
+// Time after fromMs from which the shown tempo stays right (sure, ±2 BPM); −1 = never
+static double tempoSettleMs(const Run &r, double fromMs, double wantBpm) {
+    double settled = -1;
+    for (auto &st : r.steps)
+        if (st.ms > fromMs) {
+            bool ok = st.sure && fabs(st.bpm - wantBpm) <= 2;
+            if (!ok) settled = -1; else if (settled < 0) settled = st.ms;
+        }
+    return settled < 0 ? -1 : settled - fromMs;
+}
+
+struct Timing { double settle = -1, median = NAN, p95 = NAN; int hit = 0, miss = 0, extra = 0; };
+
+// Phase figures from the settled point on (else from music start + 4 s) up to silence/end
+static Timing timing(const Signal &sig, const Run &r) {
+    Timing t;
+    double start = sig.truth.beatsMs.empty() ? 0 : sig.truth.beatsMs[0];
+    double to = sig.truth.silenceFromMs >= 0 ? sig.truth.silenceFromMs : 1e12;
+    t.settle = settleMs(sig, r, start, to);
+    double from = start + (t.settle >= 0 ? t.settle : 4000);
+    std::vector<double> err;
+    Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, from, to, &err);
+    t.median = percentile(err, 0.5);
+    t.p95 = percentile(err, 0.95);
+    t.hit = m.hit; t.miss = m.miss; t.extra = m.extra;
+    return t;
+}
+
+static void printTiming(const char *n, const Timing &t) {
+    char settle[16];
+    if (t.settle >= 0) snprintf(settle, sizeof settle, "%5.1f s", t.settle / 1000);
+    else snprintf(settle, sizeof settle, "  never");
+    printf("  %-22s settle %s  |err| median %4.1f ms p95 %4.1f ms  hit %3d miss %2d extra %2d\n",
+           n, settle, t.median, t.p95, t.hit, t.miss, t.extra);
+}
 
 static void checkBeats(const char *n, double minRecall, double minPrec, double bpm, double bpmTol) {
     Signal sig = synth(n);
@@ -368,16 +449,12 @@ static void song_switch() {
         Signal sig = synth(n);
         Run r = analyse(sig);
         double cut = sig.truth.breakMs[0], want = sig.truth.bpmEnd;
-        double settled = -1;   // from here on the shown tempo stays right
-        for (auto &st : r.steps)
-            if (st.ms > cut) {
-                bool ok = st.sure && fabs(st.bpm - want) <= 2;
-                if (!ok) settled = -1; else if (settled < 0) settled = st.ms;
-            }
+        double tempo = tempoSettleMs(r, cut, want);   // from here on the shown tempo stays right
+        double phase = settleMs(sig, r, cut);         // LOCK_BEATS beats in a row on the new song
         Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, cut + 5000);
-        printf("  %-16s tempo right %.1f s after the cut, beats from +5 s recall %.3f precision %.3f\n", n,
-               settled < 0 ? -1.0 : (settled - cut) / 1000, m.recall(), m.precision());
-        CHECK(settled > 0 && settled - cut <= 3500, "%s tempo after %.0f ms", n, settled - cut);
+        printf("  %-16s tempo right %.1f s after the cut, phase locked %.1f s, beats from +5 s recall %.3f precision %.3f\n", n,
+               tempo < 0 ? -1.0 : tempo / 1000, phase < 0 ? -1.0 : phase / 1000, m.recall(), m.precision());
+        CHECK(tempo >= 0 && tempo <= 3500, "%s tempo after %.0f ms", n, tempo);
         CHECK(m.recall() >= 0.9 && m.precision() >= 0.9, "%s %.3f/%.3f", n, m.recall(), m.precision());
     }
 }
@@ -387,7 +464,10 @@ static void reacquire() {
         Run r = analyse(sig);
         double b1 = sig.truth.breakMs[1];
         Match m = match(r.beats, sig.truth.beatsMs, BEAT_LEAD_MS, 50, b1 + 8000);
-        printf("  %-22s second song recall %.3f precision %.3f\n", n, m.recall(), m.precision());
+        // Same tempo, phase off by half a beat: the tempo may stay right, the phase must lock again
+        double tempo = tempoSettleMs(r, b1, sig.truth.bpmEnd), phase = settleMs(sig, r, b1);
+        printf("  %-22s second song recall %.3f precision %.3f, tempo right %.1f s, phase locked %.1f s after start\n",
+               n, m.recall(), m.precision(), tempo < 0 ? -1.0 : tempo / 1000, phase < 0 ? -1.0 : phase / 1000);
         CHECK(m.recall() >= 0.9 && m.precision() >= 0.9, "%s second song %.3f/%.3f", n, m.recall(), m.precision());
     }
     Signal sig = synth("rolling_bass_break");
@@ -451,6 +531,18 @@ static void steady_strength() {
     }
 }
 
+// Phase and settling per scenario with reference beats (no pass limits of its own):
+// settle = until LOCK_BEATS reference beats in a row are hit, |err| from then on
+static void beat_timing() {
+    printf("  phase incl. %d ms lead, tolerance ±50 ms, settled = %d beats in a row\n", BEAT_LEAD_MS, LOCK_BEATS);
+    for (const char *n : synthNames()) {
+        Signal sig = synth(n);
+        if (sig.truth.beatsMs.empty()) continue;
+        Run r = analyse(sig);
+        printTiming(n, timing(sig, r));
+    }
+}
+
 static void debug_run() {   // SCEN=name: run with BEAT_DEBUG output
     const char *n = getenv("SCEN") ? getenv("SCEN") : "edm_128";
     analyse(synth(n));
@@ -460,6 +552,7 @@ struct Test { const char *name; void (*fn)(); };
 static Test tests[] = {
     {"dense_steady", dense_steady},
     {"fft_sine", fft_sine},
+    {"audio_load", audio_load},
     {"kick_recall", kick_recall},
     {"beats_edm", beats_edm},
     {"beats_schlager_pop", beats_schlager_pop},
@@ -478,6 +571,7 @@ static Test tests[] = {
     {"quieter", quieter},
     {"clock_wrap", clock_wrap},
     {"steady_strength", steady_strength},
+    {"beat_timing", beat_timing},
     {"debug_kicks", debug_kicks},   // only when named
     {"debug_run", debug_run},
 };

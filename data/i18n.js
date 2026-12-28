@@ -608,7 +608,7 @@
         [/^Position: (.*)$/, "Position: $1"],
         [/^(\d+(?:,\d+)?) s$/, (m, x) => x.replace(",", ".") + " s"],
         // Load line on the monitor page
-        [/^(Core 0 – Audio:.*)$/, (m, s) => s.replace("/Frame", "/frame").replace("Display:", "display:")
+        [/^(Core 0 – Audio:.*)$/, (m, s) => s.replace(" pro Schritt von ", " per step of ").replace("Display:", "display:")
             .replace("Effekte:", "effects:").replace("Bilder/s", "frames/s").replace("senden", "to send")
             .replace("RAM frei:", "RAM free:")]
     ];

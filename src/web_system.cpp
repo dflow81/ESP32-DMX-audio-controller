@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include "ota.h"
 #include "dmx.h"
+#include "audio_load.h"
 #include "netinput.h"
 #include "audio.h"
 #include "schedule.h"
@@ -216,12 +217,15 @@ void registerSystemRoutes() {
         lastMs = now;
 
         JsonDocument doc;
-        // Audio: share of compute time in one microphone frame (1024 samples = 23.2 ms)
+        // Audio: share of compute time in one analysis step (FFT_HOP = 512 samples, 11.6 ms;
+        // the 1024-sample window overlaps by half). us/maxUs in µs as before.
         JsonObject a = doc["audio"].to<JsonObject>();
+        uint32_t stepUs = audioStepUs(audioSampleRate());
         a["core"] = CORE_AUDIO;
         a["us"] = loadStats.audioUs;
         a["maxUs"] = loadStats.audioMaxUs;
-        a["percent"] = loadStats.audioUs * 100 / 23220;
+        a["stepUs"] = stepUs;
+        a["percent"] = audioLoadPercent(loadStats.audioUs, stepUs);
         JsonObject e = doc["effect"].to<JsonObject>();
         e["core"] = CORE_LIGHT;
         e["us"] = loadStats.effectUs;

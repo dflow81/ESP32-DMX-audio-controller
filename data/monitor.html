@@ -230,7 +230,7 @@ function pollLoad() {
     fetch("/api/load").then(r => r.json()).then(l => {
         const ms = us => (us / 1000).toFixed(1) + " ms";
         document.getElementById("load").textContent =
-            `Core 0 – Audio: ${l.audio.percent} % (${ms(l.audio.us)}/Frame, max ${ms(l.audio.maxUs)})` +
+            `Core 0 – Audio: ${l.audio.percent} % (${ms(l.audio.us)} pro Schritt von ${ms(l.audio.stepUs || 11610)}, max ${ms(l.audio.maxUs)})` +
             (l.display.us ? `, Display: ${ms(l.display.us)}` : "") +
             ` · Core 1 – Effekte: ${ms(l.effect.us)} (max ${ms(l.effect.maxUs)}), ` +
             `DMX: ${l.dmx.fps} Bilder/s, ${ms(l.dmx.us)} senden` +

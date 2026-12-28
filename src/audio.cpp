@@ -15,6 +15,9 @@
 // give beats twice the time resolution. FFT via esp-dsp (fft_mag.cpp).
 #define SAMPLE_COUNT FFT_N
 #define SAMPLE_RATE 44100
+static volatile float realSampleRate = SAMPLE_RATE;   // as set by the I2S driver (see setupI2S)
+
+float audioSampleRate() { return realSampleRate; }
 
 // float instead of double: the ESP32 computes float in hardware, double only in software
 // (many times slower). Sums are still accumulated in double.
@@ -211,6 +214,9 @@ bool setupI2S() {
         return false;
     }
     esp_register_shutdown_handler(stopI2SForRestart);
+    float clk = i2s_get_clk(I2S_NUM_0);   // the clock divider can't hit 44100 exactly
+    if (clk > 1000) realSampleRate = clk;
+    Serial.printf("Audio: Abtastrate %.1f Hz, Analyseschritt %.2f ms\n", clk, FFT_HOP * 1000.0 / realSampleRate);
     return true;
 }
 
