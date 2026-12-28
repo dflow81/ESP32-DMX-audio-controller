@@ -375,6 +375,7 @@ struct WebUpload {
     bool denied = false;    // no login / header
     bool started = false;   // Update.begin() was called for this request
     bool done = false;      // Update.end() succeeded
+    size_t fsSize = 0;      // file system image: size of the partition (the image must match exactly)
     char error[160] = "";
 };
 static AsyncWebServerRequest *uploadOwner = nullptr;   // request that is writing right now
@@ -460,6 +461,7 @@ static void setupWebUpdate() {
                                       String(p->size / 1024) + " KB erwartet). Firmware einmal per USB aufspielen.");
                         return;
                     }
+                    if (p) u->fsSize = p->size;   // checked again on the real file size at the end
                 }
                 uploadOwner = req;
                 u->started = true;
@@ -485,6 +487,13 @@ static void setupWebUpdate() {
                 return;
             }
             if (final) {
+                // The request size above includes the form data: a few KB short would pass there
+                if (u->fsSize && index + len != u->fsSize) {
+                    uploadFail(u, String("Das Dateisystem-Image hat die falsche Größe (") + String((index + len) / 1024) +
+                                  " statt " + String(u->fsSize / 1024) + " KB).");
+                    Update.abort();
+                    return;
+                }
                 if (Update.end(true)) {
                     u->done = true;
                     Serial.printf("OTA: Web-Update fertig (%u Bytes)\n", (unsigned)(index + len));
@@ -530,5 +539,8 @@ void handleOTA() {
         otaPassDirty = false;
         ArduinoOTA.setPassword(otaPassword());
     }
+    // One update at a time: both write through the same global Update object. While a
+    // web upload runs, PlatformIO's invitation stays unanswered (espota then reports that).
+    if (uploadOwner) return;
     ArduinoOTA.handle();
 }

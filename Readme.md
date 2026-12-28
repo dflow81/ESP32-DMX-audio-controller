@@ -162,10 +162,11 @@ Danach weiter mit Schritt 3.
   lädt vorher automatisch ein Backup herunter.
 - **Firmware und Dateisystem immer zusammen** aktualisieren (PlatformIO macht das automatisch).
 - **Speicheraufteilung:** Das Projekt nutzt eine eigene Partitionstabelle (`partitions.csv`,
-  größere App‑Bereiche). Wer von einer älteren Version kommt, kann ganz normal per WLAN updaten:
-  Die neue Firmware stellt die Aufteilung beim Start selbst um (1–2 Neustarts), danach lädt PlatformIO
-  das Dateisystem hoch. Die Einstellungen bleiben erhalten. Fällt genau während der Umstellung der
-  Strom aus, hilft nur noch ein Flash per USB.
+  größere App‑Bereiche). Ab v1.0 ist sie auf jedem Controller, Updates per WLAN gehen normal.
+  Ein Controller, der noch die alte Standard‑Aufteilung hat, braucht **einmal USB**: Die heutige
+  Firmware passt nicht mehr in deren App‑Bereich (PlatformIO bricht dann mit einem Hinweis ab).
+  `komplett.bin` per USB ab Adresse 0x0 löscht dabei auch Einstellungen und Tasten – vorher auf
+  der Update‑Seite ein Backup laden.
 
 > **Sicherheit:** Update‑Login (`dmxupdate`) und Hotspot‑Passwort (`12345678`) sind nur
 > Werkseinstellungen und stehen öffentlich im Quellcode. Auf der Seite **System** unter

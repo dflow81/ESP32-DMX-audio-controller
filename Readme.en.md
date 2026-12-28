@@ -162,9 +162,10 @@ Then continue with step 3.
   backup first.
 - **Always update firmware and file system together** (PlatformIO does this automatically).
 - **Partition table:** the project uses its own partition table (`partitions.csv`, bigger app
-  slots). Coming from an older version, a normal Wi‑Fi update works: the new firmware switches
-  the table itself at startup (1–2 restarts), then PlatformIO uploads the file system. Settings
-  are kept. If power fails exactly during the switch, only a USB flash helps.
+  slots). Every controller since v1.0 has it, Wi‑Fi updates work normally. A controller that still
+  has the old default table needs **USB once**: today's firmware no longer fits into its app slot
+  (PlatformIO stops with a note). `komplett.bin` via USB at address 0x0 also erases settings and
+  pads – download a backup on the update page first.
 
 > **Security:** The update login (`dmxupdate`) and hotspot password (`12345678`) are only
 > factory defaults and are public in the source code. Set your own on the **System** page under

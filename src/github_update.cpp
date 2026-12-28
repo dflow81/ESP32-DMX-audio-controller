@@ -299,7 +299,8 @@ static void updateModeTask(void *) {
         } else if (retry([&] { return downloadAndWrite(fwUrl, false); })) {
             // Firmware first: if it fails, the old one simply keeps running. The UI comes
             // second; if only that fails, the update page (part of the firmware) still works.
-            ok = fsUrl.isEmpty() || retry([&] { return downloadAndWrite(fsUrl, true); });
+            if (fsUrl.isEmpty()) setError("Firmware installiert, aber im Release fehlt die Oberfläche (*-littlefs.bin)");
+            else ok = retry([&] { return downloadAndWrite(fsUrl, true); });
         }
     }
     String err;
