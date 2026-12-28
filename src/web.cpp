@@ -172,9 +172,9 @@ bool takeAutoSave(ConfigBlobs &out) {
     return true;
 }
 
-// Called by the effect task after the StateLock: writes the copy to flash
-void finishAutoSave(const ConfigBlobs &b) {
-    if (writeConfigBlobs(b)) {
+// Result of a written auto-save (holding the StateLock: takeAutoSave reads these)
+static void autoSaveDone(bool ok) {
+    if (ok) {
         if (saveFails) Serial.println(">>> Flash: Speichern klappt wieder");
         saveFails = 0;
         saveRetryAt = 0;
@@ -186,6 +186,55 @@ void finishAutoSave(const ConfigBlobs &b) {
     configDirty = true;   // try again – the changes are still only in RAM
     Serial.printf(">>> Flash: Speichern fehlgeschlagen (%u×), neuer Versuch in %lu s\n",
                   (unsigned)saveFails, wait / 1000);
+}
+
+// The flash write (0.1–0.6 s with the journal) runs in its own task with a low priority:
+// in the effect task the effects would stand still for that long (e.g. a pad pressed
+// right after an edit). The newest copy wins; writeConfigBlobs never writes an older one.
+static ConfigBlobs queuedBlobs;
+static bool queuedReady = false;
+static SemaphoreHandle_t queuedMutex = nullptr;
+static TaskHandle_t saveTaskHandle = nullptr;
+
+static void saveTask(void *) {
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        for (;;) {
+            ConfigBlobs b;
+            xSemaphoreTake(queuedMutex, portMAX_DELAY);
+            bool have = queuedReady;
+            if (have) {
+                b = std::move(queuedBlobs);
+                queuedReady = false;
+            }
+            xSemaphoreGive(queuedMutex);
+            if (!have) break;
+            bool ok = writeConfigBlobs(b);
+            StateLock lock;
+            autoSaveDone(ok);
+        }
+    }
+}
+
+void startSaveTask() {
+    if (saveTaskHandle) return;
+    queuedMutex = xSemaphoreCreateMutex();
+    xTaskCreatePinnedToCore(saveTask, "saveTask", 6144, nullptr, PRIO_SAVE, &saveTaskHandle, CORE_LIGHT);
+}
+
+// Called by the effect task after the StateLock: hands the copy to the save task
+void finishAutoSave(ConfigBlobs &b) {
+    if (!saveTaskHandle) {   // not started (e.g. update mode): write right here
+        bool ok = writeConfigBlobs(b);
+        StateLock lock;
+        autoSaveDone(ok);
+        return;
+    }
+    xSemaphoreTake(queuedMutex, portMAX_DELAY);
+    queuedBlobs = std::move(b);
+    queuedReady = true;
+    xSemaphoreGive(queuedMutex);
+    xTaskNotifyGive(saveTaskHandle);
 }
 
 // Collects a request body that may arrive in several chunks.

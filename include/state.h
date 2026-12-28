@@ -362,6 +362,7 @@ extern ControllerState state;
 #define PRIO_AUDIO      3   // must not fall behind the microphone
 #define PRIO_EFFECT     2
 #define PRIO_DISPLAY    1
+#define PRIO_SAVE       1   // flash write of the auto-save: whenever effects and DMX leave time
 
 // Runtime measurement per task (µs), for /api/load
 struct LoadStats {
@@ -437,7 +438,8 @@ String exportConfigJson();
 bool importConfigJson(const char *json, size_t len, String &error);
 bool takeAutoSave(ConfigBlobs &out);        // effect task, holding the StateLock
 void captureSaveBeforeHold();               // pad hold starts (StateLock held): copy a pending save
-void finishAutoSave(const ConfigBlobs &b);  // effect task, after the StateLock
+void finishAutoSave(ConfigBlobs &b);        // effect task, after the StateLock: hands it to the save task
+void startSaveTask();                       // setup: own task for the flash write
 
 // Restarts the ESP after delayMs (executed in loop() so HTTP responses still go out)
 void scheduleRestart(unsigned long delayMs);

@@ -406,7 +406,7 @@ void effectTask(void *param) {
             }
             recordLoad(loadStats.effectUs, loadStats.effectMaxUs, micros() - t0);
         }
-        // Flash write without the StateLock: web requests and buttons don't have to wait
+        // Flash write in the save task: web requests, buttons and effects don't have to wait
         if (doSave) finishAutoSave(saveBlobs);
         vTaskDelay(pdMS_TO_TICKS(max(10, delayTime)));
     }
@@ -463,7 +463,8 @@ void setup() {
     xTaskCreatePinnedToCore(taskAudio, "AudioTask", 10240, NULL, PRIO_AUDIO, &loadStats.audioTask, CORE_AUDIO);
     startDisplayTask();
 
-    // Core 1: effects (+ DMX output, web server, loop). Also includes the auto-save.
+    // Core 1: effects (+ DMX output, web server, loop, auto-save write)
+    startSaveTask();
     xTaskCreatePinnedToCore(effectTask, "effectTask", 6144, NULL, PRIO_EFFECT, &loadStats.effectTask, CORE_LIGHT);
 
 #ifdef NET_DEBUG
