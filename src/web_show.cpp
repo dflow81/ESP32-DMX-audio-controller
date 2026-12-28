@@ -43,15 +43,27 @@ void registerShowRoutes() {
     // API: settings (any combination of parameters)
     // beatSync=0|1, stepsPerBeat=0.5|1|2, autoShow=0|1, showBeats=N,
     // dropAction=0..3, dropPreset=Name, movePattern=0..4, moveSpread=0|1
-    server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req){
+    // Passwords (authPass, otaPass, apPass, mqttPass) only in the POST body: in the URL
+    // they would end up in the browser history, proxy logs and the address bar.
+    server.on("/api/settings", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *req){
+        static const char *const PASSWORDS[] = {"authPass", "otaPass", "apPass", "mqttPass"};
+        for (const char *name : PASSWORDS)
+            if (req->hasParam(name)) {
+                req->send(400, "text/plain", "Passwords only via POST body");
+                return;
+            }
+        // Any other setting may come from the URL or the POST body
+        auto has = [req](const char *name) { return req->hasParam(name) || req->hasParam(name, true); };
         // Passwords and password protection: only with the admin login (as for updates),
         // otherwise anyone in the network could switch the protection off or lock others out
         static const char *const SECURITY[] = {"authUser", "authPass", "authOn", "otaPass", "apPass"};
         for (const char *name : SECURITY)
-            if (req->hasParam(name) && !adminAuthorized(req)) return;
+            if (has(name) && !adminAuthorized(req)) return;
         StateLock lock;
         auto param = [req](const char *name) -> String {
-            return req->hasParam(name) ? req->getParam(name)->value() : String();
+            if (req->hasParam(name)) return req->getParam(name)->value();
+            if (req->hasParam(name, true)) return req->getParam(name, true)->value();
+            return String();
         };
         String v;
         if ((v = param("beatSync")).length())     state.beatSync = v.toInt() != 0;
@@ -62,7 +74,7 @@ void registerShowRoutes() {
         if ((v = param("autoShow")).length())     state.autoShow = v.toInt() != 0;
         if ((v = param("showBeats")).length())    state.showBeats = constrain(v.toInt(), 4, 256);
         if ((v = param("dropAction")).length())   state.dropAction = constrain(v.toInt(), 0, DROP_ACTION_COUNT - 1);
-        if (req->hasParam("dropPreset"))          state.dropPreset = param("dropPreset");
+        if (has("dropPreset"))          state.dropPreset = param("dropPreset");
         if ((v = param("movePattern")).length())  state.movePattern = constrain(v.toInt(), 0, MOVE_PATTERN_COUNT - 1);
         if ((v = param("moveSpread")).length())   state.moveSpread = v.toInt() != 0;
 
@@ -89,7 +101,7 @@ void registerShowRoutes() {
 
         // Standby
         if ((v = param("standbyMin")).length())     state.standbyMin = constrain(v.toInt(), 0, 240);
-        if (req->hasParam("standbyPreset"))         state.standbyPreset = param("standbyPreset");
+        if (has("standbyPreset"))         state.standbyPreset = param("standbyPreset");
 
         // Cue list
         if ((v = param("cueLoop")).length())        state.cueLoop = v.toInt() != 0;
@@ -105,7 +117,7 @@ void registerShowRoutes() {
         if ((v = param("scheduleOn")).length())     state.scheduleOn = v.toInt() != 0;
         if ((v = param("scheduleStart")).length())  state.scheduleStart = v.substring(0, 5);
         if ((v = param("scheduleEnd")).length())    state.scheduleEnd = v.substring(0, 5);
-        if (req->hasParam("schedulePreset"))        state.schedulePreset = param("schedulePreset");
+        if (has("schedulePreset"))        state.schedulePreset = param("schedulePreset");
         if ((v = param("displayOffMin")).length())  state.displayOffMin = constrain(v.toInt(), 0, 240);
 
         // Smart auto show, sync
@@ -116,27 +128,27 @@ void registerShowRoutes() {
         // MQTT (only change the password if it was sent)
         bool mqttChanged = false;
         if ((v = param("mqttOn")).length())         { state.mqttOn = v.toInt() != 0; mqttChanged = true; }
-        if (req->hasParam("mqttHost"))              { state.mqttHost = param("mqttHost"); mqttChanged = true; }
+        if (has("mqttHost"))              { state.mqttHost = param("mqttHost"); mqttChanged = true; }
         if ((v = param("mqttPort")).length())       { state.mqttPort = constrain(v.toInt(), 1, 65535); mqttChanged = true; }
-        if (req->hasParam("mqttUser"))              { state.mqttUser = param("mqttUser"); mqttChanged = true; }
-        if (req->hasParam("mqttPass"))              { state.mqttPass = param("mqttPass"); mqttChanged = true; }
+        if (has("mqttUser"))              { state.mqttUser = param("mqttUser"); mqttChanged = true; }
+        if (has("mqttPass"))                        { state.mqttPass = param("mqttPass"); mqttChanged = true; }
         if ((v = param("mqttTopic")).length())      { state.mqttTopic = v; mqttChanged = true; }
         if (mqttChanged) mqttReconfigure();
 
         // Password protection (only change the password if it was sent; min. 4 characters)
-        if (req->hasParam("authUser") && param("authUser").length()) state.authUser = param("authUser").substring(0, 20);
-        if (req->hasParam("authPass")) {
+        if (has("authUser") && param("authUser").length()) state.authUser = param("authUser").substring(0, 20);
+        if (has("authPass")) {
             String p = param("authPass");
             if (p.length() >= 4) state.authPass = p.substring(0, 32);
         }
         if ((v = param("authOn")).length()) state.authOn = v.toInt() != 0;
 
         // Update and hotspot password ("" = back to the factory default)
-        if (req->hasParam("otaPass")) {
+        if (has("otaPass")) {
             String p = param("otaPass");
             if (p.isEmpty() || p.length() >= 4) { state.otaPass = p.substring(0, 32); otaPasswordChanged(); }
         }
-        if (req->hasParam("apPass")) {
+        if (has("apPass")) {
             String p = param("apPass");
             if (p.isEmpty() || (p.length() >= 8 && p.length() <= 63)) state.apPass = p;   // WPA2: 8…63
         }

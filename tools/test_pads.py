@@ -832,6 +832,27 @@ def t_status_pad_sig_changes():
         assert pads()["rev"] != rev
         assert status()["padSig"] != sig3, "Neue Belegung ändert padSig nicht"
 
+def t_settings_password_get_rejected():
+    """Passwörter in der URL → 400, und nichts aus dieser Anfrage wird übernommen."""
+    cfg = jget("/api/getConfig")
+    off = cfg["displayOffMin"]
+    other = 7 if off != 7 else 8
+    for name in ("mqttPass", "authPass", "otaPass", "apPass"):
+        st, _ = req(f"/api/settings?{name}=geheim123&displayOffMin={other}")
+        assert st == 400, f"GET mit {name} → {st}, erwartet 400"
+    assert jget("/api/getConfig")["displayOffMin"] == off, "abgelehnte Anfrage hat trotzdem gespeichert"
+    # Andere Einstellungen gehen weiter per GET und auch per POST-Formular
+    r = urllib.request.Request(BASE + "/api/settings", data=f"displayOffMin={other}".encode(), method="POST")
+    r.add_header("X-DMX", "1")
+    r.add_header("Content-Type", "application/x-www-form-urlencoded")
+    try:
+        with urllib.request.urlopen(r, timeout=8) as resp:
+            assert resp.status == 200
+        assert jget("/api/getConfig")["displayOffMin"] == other, "POST-Formular nicht übernommen"
+    finally:
+        assert req(f"/api/settings?displayOffMin={off}")[0] == 200
+
+
 TESTS = {name[2:]: fn for name, fn in globals().items() if name.startswith("t_")}
 
 

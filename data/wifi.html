@@ -407,6 +407,9 @@ const offline = () => toast("Keine Verbindung zum Controller.", true);
 // Passwords and Wi-Fi need the admin login; the browser asks for it, 401 = cancelled or wrong
 const failMsg = (r, fallback) => r.status === 401 ? "Anmeldung nötig: Benutzer „admin“ und das Update-Passwort (bei eingeschaltetem Passwortschutz dessen Zugangsdaten)." : fallback;
 
+// Passwords go in the POST body, never in the URL (the controller rejects them there)
+const postSettings = body => fetch("/api/settings", { method: "POST", body });
+
 // ---------- Access ----------
 function saveAuth() {
     const on = document.getElementById("authOn").checked;
@@ -414,9 +417,9 @@ function saveAuth() {
     const pass = document.getElementById("authPass").value;
     if (pass && pass.length < 4) return alert("Das Passwort muss mindestens 4 Zeichen haben.");
     if (on && !pass && !authHasPass) return alert("Bitte zuerst ein Passwort eingeben.");
-    let q = `authOn=${on ? 1 : 0}&authUser=${encodeURIComponent(user)}`;
-    if (pass) q += "&authPass=" + encodeURIComponent(pass);
-    fetch("/api/settings?" + q).then(r => {
+    const body = new URLSearchParams({ authOn: on ? 1 : 0, authUser: user });
+    if (pass) body.set("authPass", pass);
+    postSettings(body).then(r => {
         if (!r.ok) return alert(failMsg(r, "Fehler beim Speichern."));
         document.getElementById("authPass").value = "";
         alert(on ? "Passwortschutz ist an. Der Browser fragt gleich nach Benutzer und Passwort."
@@ -431,10 +434,10 @@ function savePasswords() {
     if (!ota && !ap) return alert("Bitte mindestens ein Passwort eingeben.");
     if (ota && ota.length < 4) return alert("Das Update-Passwort muss mindestens 4 Zeichen haben.");
     if (ap && (ap.length < 8 || ap.length > 63)) return alert("Das Hotspot-Passwort muss 8 bis 63 Zeichen haben.");
-    let q = [];
-    if (ota) q.push("otaPass=" + encodeURIComponent(ota));
-    if (ap) q.push("apPass=" + encodeURIComponent(ap));
-    fetch("/api/settings?" + q.join("&")).then(r => {
+    const body = new URLSearchParams();
+    if (ota) body.set("otaPass", ota);
+    if (ap) body.set("apPass", ap);
+    postSettings(body).then(r => {
         if (!r.ok) return alert(failMsg(r, "Fehler beim Speichern."));
         document.getElementById("otaPass").value = "";
         document.getElementById("apPass").value = "";
@@ -528,12 +531,12 @@ function saveSync() {
 }
 
 function saveMqtt() {
-    const v = id => encodeURIComponent(document.getElementById(id).value.trim());
-    let q = `mqttOn=${document.getElementById("mqttOn").checked ? 1 : 0}&mqttHost=${v("mqttHost")}` +
-            `&mqttPort=${v("mqttPort")}&mqttUser=${v("mqttUser")}&mqttTopic=${v("mqttTopic")}`;
+    const v = id => document.getElementById(id).value.trim();
+    const body = new URLSearchParams({ mqttOn: document.getElementById("mqttOn").checked ? 1 : 0,
+        mqttHost: v("mqttHost"), mqttPort: v("mqttPort"), mqttUser: v("mqttUser"), mqttTopic: v("mqttTopic") });
     const pass = document.getElementById("mqttPass").value;
-    if (pass) q += "&mqttPass=" + encodeURIComponent(pass);   // empty = don't change the password
-    fetch("/api/settings?" + q).then(r => {
+    if (pass) body.set("mqttPass", pass);   // empty = don't change the password
+    postSettings(body).then(r => {
         document.getElementById("mqttPass").value = "";
         toast(r.ok ? "MQTT gespeichert – der Controller verbindet sich neu." : "Fehler beim Speichern.", !r.ok);
         loadNet();
