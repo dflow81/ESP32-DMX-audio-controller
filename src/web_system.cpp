@@ -266,13 +266,16 @@ void registerSystemRoutes() {
 
     // API: currently sent DMX values (binary, 1 byte per channel) for the DMX monitor
     server.on("/api/dmx", HTTP_GET, [](AsyncWebServerRequest *req){
-        static uint8_t buf[512];
+        uint8_t buf[512];
         int n;
         {
             StateLock lock;
             n = getDMXOutput(buf, sizeof(buf));
         }
-        AsyncWebServerResponse *res = req->beginResponse(200, "application/octet-stream", buf, n);
+        // The stream copies the bytes: the server sends later, a shared buffer could
+        // meanwhile hold the frame of a second request
+        AsyncResponseStream *res = req->beginResponseStream("application/octet-stream", n);
+        res->write(buf, n);
         res->addHeader("Cache-Control", "no-store");
         req->send(res);
     });

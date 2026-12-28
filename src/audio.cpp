@@ -187,7 +187,7 @@ static void stopI2SForRestart() {
     periph_module_reset(PERIPH_I2S0_MODULE);
 }
 
-void setupI2S() {
+bool setupI2S() {
     const i2s_config_t i2s_config = {
         .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
         .sample_rate = SAMPLE_RATE,
@@ -200,16 +200,22 @@ void setupI2S() {
         .use_apll = false
     };
     const i2s_pin_config_t pin_config = {
+        .mck_io_num = I2S_PIN_NO_CHANGE,   // no master clock (left out it would be 0 → clock on GPIO 0)
         .bck_io_num = state.pins.micSck, .ws_io_num = state.pins.micWs,
-        .data_out_num = -1, .data_in_num = state.pins.micSd
+        .data_out_num = I2S_PIN_NO_CHANGE, .data_in_num = state.pins.micSd
     };
-    i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL);
-    i2s_set_pin(I2S_NUM_0, &pin_config);
+    esp_err_t err = i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL);
+    if (err == ESP_OK) err = i2s_set_pin(I2S_NUM_0, &pin_config);
+    if (err != ESP_OK) {
+        Serial.printf("Audio: Mikrofon (I2S) startet nicht (Fehler %d) – Pins prüfen\n", (int)err);
+        return false;
+    }
     esp_register_shutdown_handler(stopI2SForRestart);
+    return true;
 }
 
 void taskAudio(void *pv) {
-    setupI2S();
+    bool i2sOk = setupI2S();
     size_t bytesRead = 0;
     bool fftOk = fftMagInit();
     vReal = (float *)malloc(SAMPLE_COUNT / 2 * sizeof(float));
@@ -219,6 +225,10 @@ void taskAudio(void *pv) {
     uint32_t stepClockBase = millis();   // step clock = base + stepClock ms
     double stepClock = 0;
     BeatTracker *tracker = new (std::nothrow) BeatTracker();   // on the heap at task start (free in update mode)
+    if (!i2sOk) {
+        // Light keeps running without music reaction (the task stays idle, see below)
+        for (;;) vTaskDelay(portMAX_DELAY);
+    }
     if (!fftOk || !vReal || !ring || !tracker || !tracker->ok()) {
         // Light keeps running without music reaction (manual effects, Art-Net, web)
         // (the task stays, idle: the system page reads its stack via loadStats.audioTask)
@@ -227,7 +237,12 @@ void taskAudio(void *pv) {
     }
 
     for (;;) {
-        i2s_read(I2S_NUM_0, raw, sizeof(raw), &bytesRead, portMAX_DELAY);
+        // Only whole blocks: a short read would mix in the rest of the previous block
+        if (i2s_read(I2S_NUM_0, raw, sizeof(raw), &bytesRead, portMAX_DELAY) != ESP_OK ||
+            bytesRead != sizeof(raw)) {
+            vTaskDelay(1);   // never spin if the driver keeps failing
+            continue;
+        }
         uint32_t t0 = micros(); // Measure compute time from here (waiting for the microphone doesn't count)
         memmove(ring, ring + FFT_HOP, (SAMPLE_COUNT - FFT_HOP) * sizeof(int32_t));
         memcpy(ring + SAMPLE_COUNT - FFT_HOP, raw, sizeof(raw));

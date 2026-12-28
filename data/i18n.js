@@ -34,6 +34,7 @@
         "Alle Startadressen in der Reihenfolge der Liste lückenlos ab Kanal 1 neu vergeben? Die Adressen an den Lampen musst du danach entsprechend einstellen.":
             "Reassign all start addresses in list order, without gaps, starting at channel 1? You then have to set the addresses on the lamps accordingly.",
         "So viele Lampen passen nicht mehr bis Kanal 512.": "That many lamps don't fit below channel 512.",
+        "Die Lampen passen nicht in die Kanäle 1–512.": "The lamps don't fit into channels 1–512.",
         "Zuerst einen Lampentyp anlegen.": "Create a lamp type first.",
         "von 512 Kanälen belegt": "of 512 channels used", "Erst speichern": "Save first",
         "Kopie": "Copy", "Duplizieren": "Duplicate", "nach oben": "move up", "nach unten": "move down",

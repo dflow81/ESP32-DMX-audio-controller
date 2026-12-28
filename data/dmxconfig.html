@@ -290,6 +290,12 @@ function analyze() {
     return { rows, cells, issues };
 }
 
+// A lamp of len channels from start must not cover the fog channel: then it moves behind it
+function skipFog(start, len) {
+    const fog = fogChannel();
+    return fog && fog >= start && fog <= start + len - 1 ? fog + 1 : start;
+}
+
 function nextFreeAddress() {
     let max = 0;
     config.fixtures.forEach(fx => {
@@ -490,7 +496,6 @@ function addFixtures() {
     let start = Math.max(1, parseInt(document.getElementById("newStart").value) || 1);
     const base = document.getElementById("newName").value.trim() || type;
 
-    if (start + count * def.channels - 1 > 512) return alert("So viele Lampen passen nicht mehr bis Kanal 512.");
 
     // Continue existing numbering ("PAR 3" exists → next is "PAR 4")
     let n = 0;
@@ -498,14 +503,18 @@ function addFixtures() {
     config.fixtures.forEach(f => { const m = f.name.match(re); if (m) n = Math.max(n, parseInt(m[1])); });
     const numbered = count > 1 || n > 0 || config.fixtures.some(f => f.name === base);
 
+    // Place all first (around the fog channel), then check: nothing is added half
+    const starts = [];
     for (let k = 0; k < count; k++) {
-        if (start === fogChannel()) start++;
-        config.fixtures.push({
-            name: numbered ? `${base} ${n + k + 1}` : base,
-            start, type, group: 0
-        });
+        start = skipFog(start, def.channels);
+        starts.push(start);
         start += def.channels;
     }
+    if (start - 1 > 512) return alert("So viele Lampen passen nicht mehr bis Kanal 512.");
+    starts.forEach((s, k) => config.fixtures.push({
+        name: numbered ? `${base} ${n + k + 1}` : base,
+        start: s, type, group: 0
+    }));
     document.getElementById("newName").value = "";
     document.getElementById("newCount").value = 1;
     renderAll();
@@ -538,12 +547,15 @@ function autoAddress() {
     if (!confirm("Alle Startadressen in der Reihenfolge der Liste lückenlos ab Kanal 1 neu vergeben? " +
                  "Die Adressen an den Lampen musst du danach entsprechend einstellen.")) return;
     let addr = 1;
-    config.fixtures.forEach(fx => {
-        if (addr === fogChannel()) addr++;
-        fx.start = addr;
+    const starts = config.fixtures.map(fx => {
         const def = config.fixtureTypes[fx.type];
-        addr += def ? def.channels : 1;
+        const len = def ? def.channels : 1;
+        const s = skipFog(addr, len);
+        addr = s + len;
+        return s;
     });
+    if (addr - 1 > 512) return alert("Die Lampen passen nicht in die Kanäle 1–512.");
+    config.fixtures.forEach((fx, i) => fx.start = starts[i]);
     renderAll();
 }
 

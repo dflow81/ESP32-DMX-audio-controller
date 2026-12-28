@@ -144,16 +144,23 @@ static void handleCues() {
     }
     if (next < 0) return;
 
-    if (next >= (int)state.cues.size()) {
-        if (!state.cueLoop) {
-            state.cueRunning = false;
-            state.cueIndex = -1;
-            return;
+    // Cues whose preset was deleted are skipped (they would keep the old scene for their duration)
+    int n = state.cues.size(), preset = -1;
+    for (int tries = 0; tries < n; tries++, next++) {
+        if (next >= n) {
+            if (!state.cueLoop) break;
+            next = 0;
         }
-        next = 0;
+        preset = findPreset(state.cues[next].preset);
+        if (preset >= 0) break;
+    }
+    if (preset < 0 || next >= n) {
+        state.cueRunning = false;
+        state.cueIndex = -1;
+        return;
     }
     state.cueIndex = next;
-    applyPreset(findPreset(state.cues[next].preset), false);
+    applyPreset(preset, false);
     startBeat = state.beatCount;
     startMs = now;
 }

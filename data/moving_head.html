@@ -216,6 +216,7 @@
             testRestore = { effect: null, id: currentId, auto: currentAuto };
             fetch('/api/status').then(r => r.json()).then(st => {
                 testRestore.effect = st.effect;
+                testRestore.bpm = st.bpm;            // a fixed tempo must not stay at 120
                 fetch('/api/setBPM?value=120'); // make sure BPM > 30
                 if (currentId !== "-1") fetch(`/api/setAuto?id=${currentId}&on=1`); // the selected head moves along
                 return api('/api/setEffect?name=disco');
@@ -227,6 +228,7 @@
             const r = testRestore || {};
             testRestore = null;
             if (r.id && r.id !== "-1" && !r.auto) fetch(`/api/setAuto?id=${r.id}&on=0`);
+            if (r.bpm !== undefined) fetch('/api/setBPM?value=' + r.bpm);
             api('/api/setEffect?name=' + encodeURIComponent(r.effect || "static"))
                 .then(ok => setStatus(ok ? "Test beendet." : "Fehler beim Beenden!", !ok));
         }

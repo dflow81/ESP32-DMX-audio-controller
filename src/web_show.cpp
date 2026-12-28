@@ -393,6 +393,9 @@ void registerShowRoutes() {
         state.presets.erase(state.presets.begin() + id);
         if (state.activePreset == id) state.activePreset = -1;
         else if (state.activePreset > id) state.activePreset = state.activePreset - 1;
+        // Preset buttons step on from here: keep it pointing at the same preset
+        if (state.lastPresetIndex == id) state.lastPresetIndex = id - 1;   // next press → the one after it
+        else if (state.lastPresetIndex > id) state.lastPresetIndex = state.lastPresetIndex - 1;
         markStructureChanged();
         req->send(200, "text/plain", "OK");
     });

@@ -1,7 +1,7 @@
 // PC tests for the audio analysis (FFT, onset, kick, tempo, beat clock, drops).
 // Build + run (all scenarios, or name some):
 //   g++ -std=gnu++11 -O2 -Wall -Iinclude -Itools tools/beat_test.cpp tools/beat_synth.cpp
-//       tools/host_fft.cpp src/beat.cpp -o beat_test && ./beat_test [name …]
+//       tools/host_fft.cpp src/beat.cpp src/btrack.cpp -o beat_test && ./beat_test [name …]
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>

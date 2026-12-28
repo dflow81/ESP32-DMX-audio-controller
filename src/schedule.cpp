@@ -11,7 +11,10 @@ void setupSchedule() {
 // "HH:MM" → minutes since midnight (-1 if invalid)
 static int parseTime(const String &s) {
     int colon = s.indexOf(':');
-    if (colon < 1) return -1;
+    // Only "H:MM" / "HH:MM" with digits ("a:b" would otherwise count as midnight)
+    if (colon < 1 || colon > 2 || (int)s.length() != colon + 3) return -1;
+    for (int i = 0; i < (int)s.length(); i++)
+        if (i != colon && !isdigit((unsigned char)s[i])) return -1;
     int h = s.substring(0, colon).toInt();
     int m = s.substring(colon + 1).toInt();
     if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
@@ -46,6 +49,7 @@ void handleSchedule() {
     int end   = parseTime(state.scheduleEnd);
     if (start < 0 || end < 0 || start == end) {
         state.scheduleDark = false;
+        lastInside = -1;   // valid times again later → evaluate afresh instead of waiting for a change
         return;
     }
     int now = t.tm_hour * 60 + t.tm_min;
